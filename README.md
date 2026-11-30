@@ -6,20 +6,25 @@ following the golf_pose_probe app workflow.
 ## Included in this starter
 
 - Generated iOS, Windows, and web platform projects; Flutter 3.47.7 / Dart 3.13.5.
-- Generated photorealistic tabby cat with transparent fur edges.
+- Generated photorealistic black cat viewed straight down from above, with transparent fur edges.
 - A 48 x 72 textured mesh, local stroke deformation, damped spring recovery,
   breathing, tail sway, and subtle contact shading. Image-alpha hit testing keeps
   empty space from responding to strokes. Artwork is fitted without stretching.
-- Basic Flutter light-impact haptics on supported phones, with an off switch.
+- Native Core Haptics continuous vibration throughout contact on supported iPhones,
+  with an off switch. No periodic impact taps. It stops on release, cancellation,
+  leaving the cat, disabling feedback, or app inactivity/backgrounding.
+- Original synthesized purr audio bundled offline, looping during contact with
+  soft fades and an independent sound switch. iPhone Silent Mode is respected;
+  audio mixes with other apps and stops when the app becomes inactive.
 - Lifecycle handling clears touch and pauses animation in the background.
 - iPhone only, portrait, iOS 15+, bundle ID `com.beren.catPetting`.
 - GitHub Actions unsigned iOS compile check and Codemagic unsigned/signed workflows.
 
 This version replaces the illustrated starter with an original realistic cat texture.
 The website's source and assets are not bundled. Individual-hair simulation, a dedicated
-directional fur fragment shader, animated hand, purr audio, synchronized Core Haptics,
+directional fur fragment shader, animated hand, waveform-level audio/haptic synchronization,
 and photo-based coat personalization remain future work. The three illustrated coat
-buttons have been removed in favor of one detailed tabby, rather than recoloring a photo.
+buttons have been removed in favor of one detailed cat, rather than recoloring a photo.
 Artwork provenance and generation prompt: `assets/cats/README.md`.
 
 ## 1. Preview and develop on Windows
@@ -112,7 +117,13 @@ ImageShader; CanvasKit gets a separate image handle so shader disposal cannot
 invalidate the source texture. Verified after the fix:
 
 - `flutter analyze`: no issues.
-- `flutter test`: all four tests pass, including repeated rendering with the real asset.
+- `flutter test`: all ten tests pass, including repeated rendering with the real asset
+  and continuous-haptic command ordering, held contact, toggle, cancellation,
+  backgrounding, and disposal checks using a mocked iOS channel.
+- Audio tests cover delayed loading followed by release, fade cancellation, held
+  contact without duplicate players, sound toggles, and immediate background silence.
+- Real browser audio test passed: WAV decoding, playback beyond a full loop,
+  fade to zero, pause, restart, and immediate stop.
 - `flutter build web --no-web-resources-cdn`: passes.
 - Browser integration page: all 10 checks pass in Microsoft Edge (Chromium),
   including 60 visible frames, changed pixels under strokes, live mesh deformation,
@@ -134,11 +145,45 @@ Connect processing, installation, and physical haptic testing must be verified s
 No remote repository, Apple app record, signing credentials, or cloud build is created
 by generating this source tree.
 
+## Version 0.3.0 device check
+
+This update replaces the front-facing artwork with a strict overhead black cat and
+replaces periodic impact feedback with native Core Haptics. On an iPhone with
+haptic hardware, a constant continuous event loops in the native player throughout
+contact. It does not restart on every pointer move. Core Haptics caps one continuous
+event at 30 seconds; the advanced player handles looping for longer touches.
+
+After pushing the source, let the unsigned iOS compile check pass, then run
+Codemagic `ios-testflight` and install version 0.3.0 through TestFlight. No new App ID,
+certificate, provisioning profile, or capability is needed for this update.
+
+On iPhone: hold the cat for at least 35 seconds to check the native loop, stroke
+slowly, lift your finger, move onto empty space, disable feedback, and background
+the app. Vibration should remain continuous during contact and stop on each exit.
+Returning to the app should leave vibration stopped until fresh contact.
+Physical vibration and the Swift/Xcode build cannot be verified on Windows.
+
+Purring now plays from a bundled eight-second synthesized WAV, with a 160 ms
+fade envelope and an independent Purring sound switch. Check sound and vibration
+together on iPhone, then mute each independently. Silent Mode silences the purr;
+it does not disable haptic feedback. Locking/backgrounding stops both effects.
+
+To verify the actual browser audio backend separately:
+
+```powershell
+flutter build web --no-web-resources-cdn -t tool/audio_smoke.dart --output build/audio-check
+python -m http.server 8783 --bind 127.0.0.1 --directory build/audio-check
+```
+
+Open `http://127.0.0.1:8783`, click Run audio check, and expect a PASS message after
+one full loop, fade-out, restart, and immediate stop. The normal app entry point
+and the iOS release build remain `lib/main.dart`.
+
 ## Next development milestones
 
 1. Get the unsigned cloud build green, then install this starter through TestFlight.
 2. Tune the textured mesh on iPhone; extend directional fur shading and tail articulation.
-3. Add purr audio and a native Core Haptics bridge sharing the purr envelope; test on
+3. Tune purr audio and the existing Core Haptics bridge together; test on
    iPhone 16 and iPhone 12 mini before tuning visual polish.
 4. Add alternate artwork, settings persistence, and later photo-assisted coats.
 

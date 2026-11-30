@@ -48,7 +48,7 @@ class _BrowserSmokeState extends State<BrowserSmoke> {
   Future<void> _run() async {
     CatTexture? texture;
     try {
-      final data = await rootBundle.load('assets/cats/tabby-realistic.png');
+      final data = await rootBundle.load('assets/cats/black-overhead.png');
       final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
       texture = CatTexture((await codec.getNextFrame()).image);
       codec.dispose();

@@ -43,10 +43,12 @@ void main() {
     await tester.pumpWidget(const CatPettingApp());
     expect(find.text('Little Purr'), findsOneWidget);
     expect(tester.takeException(), isNull);
-    await tester.tap(find.byType(SwitchListTile));
+    await tester.tap(find.byKey(const ValueKey('touch-feedback')));
     await tester.pump();
     expect(
-      tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+      tester
+          .widget<SwitchListTile>(find.byKey(const ValueKey('touch-feedback')))
+          .value,
       false,
     );
     await tester.pumpWidget(const SizedBox.shrink());

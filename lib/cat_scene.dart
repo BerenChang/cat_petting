@@ -6,6 +6,8 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import 'fur_simulation.dart';
+import 'purr_haptics.dart';
+import 'purr_audio.dart';
 
 /// Own the texture and its shader for the entire scene, not a single frame.
 /// CanvasKit in Flutter 3.47 also owns the Image handle supplied to ImageShader,
@@ -28,8 +30,16 @@ class CatTexture {
 }
 
 class CatScene extends StatefulWidget {
-  const CatScene({super.key, required this.haptics, required this.onContact});
+  const CatScene({
+    super.key,
+    required this.haptics,
+    required this.onContact,
+    this.sound = true,
+    this.audio,
+  });
   final bool haptics;
+  final bool sound;
+  final PurrAudio? audio;
   final ValueChanged<bool> onContact;
   @override
   State<CatScene> createState() => _CatSceneState();
@@ -38,6 +48,8 @@ class CatScene extends StatefulWidget {
 class _CatSceneState extends State<CatScene>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   final _fur = FurSimulation();
+  final _haptics = PurrHaptics();
+  late final PurrAudio _audio;
   late final Ticker _ticker;
   Duration? _lastFrame;
   CatTexture? _texture;
@@ -48,11 +60,11 @@ class _CatSceneState extends State<CatScene>
   Offset? _previous;
   bool _contact = false;
   bool _animate = true;
-  int _lastHaptic = 0;
 
   @override
   void initState() {
     super.initState();
+    _audio = widget.audio ?? PurrAudio();
     WidgetsBinding.instance.addObserver(this);
     _ticker = createTicker((elapsed) {
       final dt = _lastFrame == null
@@ -66,7 +78,7 @@ class _CatSceneState extends State<CatScene>
 
   Future<void> _load() async {
     try {
-      final data = await rootBundle.load('assets/cats/tabby-realistic.png');
+      final data = await rootBundle.load('assets/cats/black-overhead.png');
       final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
       final frame = await codec.getNextFrame();
       codec.dispose();
@@ -110,13 +122,27 @@ class _CatSceneState extends State<CatScene>
       _ticker.stop();
       _lastFrame = null;
       _release();
+      _audio.setActive(false, immediate: true);
     }
   }
 
   void _setContact(bool value) {
     if (value == _contact) return;
     _contact = value;
+    _haptics.setActive(value && widget.haptics);
+    _audio.setActive(value && widget.sound);
     widget.onContact(value);
+  }
+
+  @override
+  void didUpdateWidget(CatScene oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.haptics != widget.haptics) {
+      _haptics.setActive(_contact && widget.haptics);
+    }
+    if (oldWidget.sound != widget.sound) {
+      _audio.setActive(_contact && widget.sound, immediate: !widget.sound);
+    }
   }
 
   void _release() {
@@ -147,16 +173,13 @@ class _CatSceneState extends State<CatScene>
     _fur.stroke(point, _previous == null ? Offset.zero : point - _previous!);
     _previous = point;
     _setContact(true);
-    final now = DateTime.now().millisecondsSinceEpoch;
-    if (widget.haptics && now - _lastHaptic > 200) {
-      _lastHaptic = now;
-      HapticFeedback.lightImpact();
-    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _haptics.dispose();
+    _audio.dispose();
     _ticker.dispose();
     _fur.dispose();
     _texture?.dispose();
@@ -179,7 +202,7 @@ class _CatSceneState extends State<CatScene>
         Offset.zero & bounds.biggest,
       );
       return Semantics(
-        label: 'Photorealistic sleeping tabby cat. Stroke the fur to pet.',
+        label: 'Photorealistic black cat viewed from above. Stroke the fur to pet.',
         child: MouseRegion(
           cursor: SystemMouseCursors.grab,
           child: Listener(

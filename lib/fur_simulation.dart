@@ -84,7 +84,7 @@ class FurSimulation extends ChangeNotifier {
         final u = x / columns;
         final v = y / rows;
         final torso = math.exp(
-          -((u - .5) * (u - .5) / .1 + (v - .55) * (v - .55) / .09),
+          -((u - .5) * (u - .5) / .08 + (v - .43) * (v - .43) / .06),
         );
         var px = u + dx[i] + (u - .5) * breathing * .009 * torso;
         var py = v + dy[i] + breathing * .0018 * torso;
@@ -99,7 +99,7 @@ class FurSimulation extends ChangeNotifier {
           shade -= influence * .055;
         }
         final tail = math.exp(
-          -((u - .78) * (u - .78) / .015 + (v - .76) * (v - .76) / .06),
+          -((u - .61) * (u - .61) / .02 + (v - .84) * (v - .84) / .025),
         );
         if (animate) px += math.sin(time * 1.4) * .004 * tail;
         positions[i * 2] = rect.left + px * rect.width;

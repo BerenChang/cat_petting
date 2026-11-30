@@ -11,7 +11,7 @@ void main() {
     tester,
   ) async {
     await tester.runAsync(() async {
-      final bytes = await rootBundle.load('assets/cats/tabby-realistic.png');
+      final bytes = await rootBundle.load('assets/cats/black-overhead.png');
       final codec = await ui.instantiateImageCodec(bytes.buffer.asUint8List());
       final image = (await codec.getNextFrame()).image;
       codec.dispose();

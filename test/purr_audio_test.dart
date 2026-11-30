@@ -1,0 +1,157 @@
+import 'dart:async';
+
+import 'package:cat_petting/cat_scene.dart';
+import 'package:cat_petting/purr_audio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+class FakePurrOutput implements PurrAudioOutput {
+  final events = <String>[];
+  final volumes = <double>[];
+  Completer<void>? loadGate;
+  @override
+  Future<void> prepare() async {
+    events.add('prepare');
+    await loadGate?.future;
+  }
+
+  @override
+  Future<void> setVolume(double volume) async {
+    volumes.add(volume);
+  }
+
+  @override
+  Future<void> resume() async {
+    events.add('resume');
+  }
+
+  @override
+  Future<void> pause() async {
+    events.add('pause');
+  }
+
+  @override
+  Future<void> dispose() async {
+    events.add('dispose');
+  }
+}
+
+void main() {
+  test('Held contact uses a single player and releases to silence', () async {
+    final output = FakePurrOutput();
+    final audio = PurrAudio(output: output, fadeDuration: Duration.zero);
+    await audio.setActive(true);
+    for (var i = 0; i < 100; i++) {
+      await audio.setActive(true);
+    }
+    expect(output.events, ['prepare', 'resume']);
+    expect(output.volumes.last, .65);
+    await audio.setActive(false);
+    expect(output.volumes.last, 0);
+    expect(output.events.last, 'pause');
+    await audio.setActive(true);
+    expect(output.events.where((e) => e == 'prepare').length, 1);
+    await audio.dispose();
+    expect(output.events.last, 'dispose');
+    final count = output.events.length;
+    await audio.setActive(true);
+    expect(output.events.length, count);
+  });
+
+  test('Release while loading never starts delayed audio', () async {
+    final output = FakePurrOutput()..loadGate = Completer<void>();
+    final audio = PurrAudio(output: output, fadeDuration: Duration.zero);
+    final start = audio.setActive(true);
+    await Future<void>.delayed(Duration.zero);
+    final stop = audio.setActive(false, immediate: true);
+    output.loadGate!.complete();
+    await Future.wait([start, stop]);
+    expect(output.events, isNot(contains('resume')));
+    expect(output.events.last, 'pause');
+    expect(output.volumes.last, 0);
+    await audio.dispose();
+  });
+
+  test('Disposal cancels a fade and silences the output', () async {
+    final output = FakePurrOutput();
+    final audio = PurrAudio(
+      output: output,
+      fadeDuration: const Duration(milliseconds: 80),
+    );
+    final start = audio.setActive(true);
+    await Future<void>.delayed(const Duration(milliseconds: 15));
+    await audio.dispose();
+    await start;
+    expect(output.volumes.last, 0);
+    expect(output.events.last, 'dispose');
+  });
+
+  testWidgets(
+    'Scene sound follows touch, sound switch, cancellation and background',
+    (tester) async {
+      final output = FakePurrOutput();
+      final audio = PurrAudio(output: output, fadeDuration: Duration.zero);
+      final sound = ValueNotifier(true);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ValueListenableBuilder<bool>(
+              valueListenable: sound,
+              builder: (_, enabled, _) => CatScene(
+                haptics: false,
+                sound: enabled,
+                audio: audio,
+                onContact: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      final paints = find.byWidgetPredicate(
+        (w) => w is CustomPaint && w.painter is RealisticCatPainter,
+      );
+      for (var i = 0; i < 100; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+        if ((tester.widget<CustomPaint>(paints).painter! as RealisticCatPainter)
+                .texture !=
+            null) {
+          break;
+        }
+      }
+      final painter =
+          tester.widget<CustomPaint>(paints).painter! as RealisticCatPainter;
+      expect(painter.texture, isNotNull);
+      final point = tester.getTopLeft(paints) + painter.rect.center;
+      var gesture = await tester.startGesture(point);
+      await tester.pump();
+      expect(output.events.last, 'resume');
+      sound.value = false;
+      await tester.pump();
+      expect(output.events.last, 'pause');
+      sound.value = true;
+      await tester.pump();
+      expect(output.events.last, 'resume');
+      await gesture.cancel();
+      await tester.pump();
+      expect(output.events.last, 'pause');
+      gesture = await tester.startGesture(point);
+      await tester.pump();
+      expect(output.events.last, 'resume');
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      expect(output.events.last, 'pause');
+      expect(output.volumes.last, 0);
+      await gesture.up();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(output.events.last, 'pause');
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      expect(output.events.last, 'dispose');
+      sound.dispose();
+    },
+  );
+}

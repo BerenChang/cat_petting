@@ -1,4 +1,13 @@
-# Photorealistic tabby asset
+# Cat artwork
+
+Current app asset: `black-overhead.png` (1024 x 1536, RGBA).
+Generated with the built-in image_gen tool, using the user's supplied overhead cat
+photo as a pose reference. Strict overhead view of the back, head at the top and
+tail below. The original front-view tabby remains below as an unused archived asset.
+
+Current generation prompt is recorded in `overhead-prompt.txt`.
+
+## Archived front-view tabby
 
 File: `tabby-realistic.png` (1024 x 1536, RGBA).
 Generated with the built-in image_gen tool for this project; not extracted from

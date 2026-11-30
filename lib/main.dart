@@ -27,6 +27,7 @@ class PettingScreen extends StatefulWidget {
 
 class _PettingScreenState extends State<PettingScreen> {
   bool _haptics = true;
+  bool _sound = true;
   bool _contact = false;
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -91,6 +92,7 @@ class _PettingScreenState extends State<PettingScreen> {
                       borderRadius: BorderRadius.circular(32),
                       child: CatScene(
                         haptics: _haptics,
+                        sound: _sound,
                         onContact: (value) {
                           if (mounted) setState(() => _contact = value);
                         },
@@ -116,13 +118,24 @@ class _PettingScreenState extends State<PettingScreen> {
                   ),
                 ),
                 SwitchListTile.adaptive(
+                  key: const ValueKey('purr-sound'),
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text(
+                    'Purring sound',
+                    style: TextStyle(fontSize: 14),
+                  ),
+                  value: _sound,
+                  onChanged: (value) => setState(() => _sound = value),
+                ),
+                SwitchListTile.adaptive(
+                  key: const ValueKey('touch-feedback'),
                   contentPadding: EdgeInsets.zero,
                   title: const Text(
                     'Touch feedback',
                     style: TextStyle(fontSize: 14),
                   ),
                   subtitle: const Text(
-                    'Gentle taps on iPhone',
+                    'Continuous vibration while petting',
                     style: TextStyle(fontSize: 11),
                   ),
                   value: _haptics,

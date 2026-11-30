@@ -1,8 +1,12 @@
+import CoreHaptics
 import Flutter
 import UIKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  private let purrHaptics = PurrHapticsController()
+  private var hapticsChannel: FlutterMethodChannel?
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -12,5 +16,115 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    let channel = FlutterMethodChannel(
+      name: "little_purr/haptics",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    hapticsChannel = channel
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard call.method == "setActive" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      guard let active = call.arguments as? Bool else {
+        result(FlutterError(code: "bad_arguments", message: "Expected a Boolean", details: nil))
+        return
+      }
+      guard let self = self else { result(false); return }
+      do {
+        result(try self.purrHaptics.setActive(active))
+      } catch {
+        result(FlutterError(code: "haptics_unavailable", message: error.localizedDescription, details: nil))
+      }
+    }
+  }
+}
+
+/// Uses a constant continuous event, not a repeating sequence of impact taps.
+/// Kept in this file so the existing Runner target compiles it automatically.
+private final class PurrHapticsController: NSObject {
+  private var engine: CHHapticEngine?
+  private var player: CHHapticAdvancedPatternPlayer?
+  private var wantsActive = false
+  private var isPlaying = false
+
+  override init() {
+    super.init()
+    NotificationCenter.default.addObserver(self, selector: #selector(suspend),
+      name: UIApplication.willResignActiveNotification, object: nil)
+    NotificationCenter.default.addObserver(self, selector: #selector(suspend),
+      name: UIApplication.didEnterBackgroundNotification, object: nil)
+  }
+
+  func setActive(_ active: Bool) throws -> Bool {
+    if !active {
+      suspend()
+      return true
+    }
+    guard CHHapticEngine.capabilitiesForHardware().supportsHaptics,
+      UIApplication.shared.applicationState == .active else { return false }
+    wantsActive = true
+    do {
+      try startIfNeeded()
+      return true
+    } catch {
+      suspend()
+      throw error
+    }
+  }
+
+  private func startIfNeeded() throws {
+    if isPlaying { return }
+    if engine == nil {
+      let newEngine = try CHHapticEngine()
+      newEngine.playsHapticsOnly = true
+      newEngine.isAutoShutdownEnabled = true
+      newEngine.stoppedHandler = { [weak self] _ in
+        DispatchQueue.main.async {
+          self?.player = nil
+          self?.isPlaying = false
+        }
+      }
+      newEngine.resetHandler = { [weak self] in
+        DispatchQueue.main.async {
+          guard let self = self else { return }
+          self.player = nil
+          self.isPlaying = false
+          if self.wantsActive && UIApplication.shared.applicationState == .active {
+            do { try self.startIfNeeded() } catch { self.suspend() }
+          }
+        }
+      }
+      engine = newEngine
+    }
+    guard let engine = engine else { return }
+    try engine.start()
+    if player == nil {
+      let event = CHHapticEvent(eventType: .hapticContinuous, parameters: [
+        CHHapticEventParameter(parameterID: .hapticIntensity, value: 0.32),
+        CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.0)
+      ], relativeTime: 0, duration: 30)
+      let pattern = try CHHapticPattern(events: [event], parameters: [])
+      let newPlayer = try engine.makeAdvancedPlayer(with: pattern)
+      // Core Haptics limits each continuous event to 30 seconds. Native looping
+      // sustains longer touches without a Dart timer or repeatedly firing taps.
+      newPlayer.loopEnabled = true
+      newPlayer.loopEnd = 30
+      player = newPlayer
+    }
+    try player?.start(atTime: CHHapticTimeImmediate)
+    isPlaying = true
+  }
+
+  @objc private func suspend() {
+    wantsActive = false
+    try? player?.stop(atTime: CHHapticTimeImmediate)
+    isPlaying = false
+  }
+
+  deinit {
+    NotificationCenter.default.removeObserver(self)
+    try? player?.stop(atTime: CHHapticTimeImmediate)
+    engine?.stop(completionHandler: nil)
   }
 }
