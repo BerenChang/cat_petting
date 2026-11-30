@@ -1,0 +1,10 @@
+# Photorealistic tabby asset
+
+File: `tabby-realistic.png` (1024 x 1536, RGBA).
+Generated with the built-in image_gen tool for this project; not extracted from
+pet-the-cat.pages.dev. Preserve the alpha channel and the natural edge fur.
+The generated pose is a relaxed front/overhead view rather than a strict top view.
+
+Final generation prompt:
+
+Use case: photorealistic-natural. Asset type: high resolution texture for an interactive cat petting mobile app. Create a truly photorealistic photographic cutout of ONE beautiful adult fluffy brown and silver mackerel tabby cat lying comfortably on its belly, seen from directly overhead, entire cat including ears paws and long curved fluffy tail fully visible. Head toward top of portrait image, body vertically down center, tail curled closely along right side. Cat's face turned slightly upward toward camera, eyes gently closed, peaceful relaxed expression, anatomically accurate ears and paws. Incredible real individual fine fur detail, soft downy undercoat and longer guard hairs, natural irregular tabby markings, authentic whiskers. Soft diffuse daylight, subtle dimensional shading, neutral white balance. Large cat fills 86 percent of portrait frame, 7 percent transparent padding around all extremities. Isolate on genuinely transparent background with fine natural fur alpha edges, no floor, no props, no shadow baked into background, no text. This must look like a real cat photographed with a professional camera, not an illustration, not a toy, not CGI, not vector art. Portrait 2:3 composition.

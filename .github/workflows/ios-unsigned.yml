@@ -1,0 +1,44 @@
+name: iOS compile check (unsigned)
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.7'
+          channel: stable
+          cache: true
+      - name: Record tools
+        run: |
+          flutter --version
+          xcodebuild -version
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+      - name: Compile unsigned iOS release
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          flutter build ios --release --no-codesign --verbose 2>&1 | tee build/ios-compile.log
+          test -d build/ios/iphoneos/Runner.app
+      - name: Save compile log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-compile-log
+          path: build/ios-compile.log
+      - name: Save unsigned app
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-ios-compile-check
+          path: build/ios/iphoneos/Runner.app

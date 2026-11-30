@@ -1,0 +1,287 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
+
+import 'fur_simulation.dart';
+
+/// Own the texture and its shader for the entire scene, not a single frame.
+/// CanvasKit in Flutter 3.47 also owns the Image handle supplied to ImageShader,
+/// so give it a clone. Disposing the shader must not invalidate the source image.
+class CatTexture {
+  CatTexture(this.image);
+  final ui.Image image;
+  late final ui.ImageShader shader = ui.ImageShader(
+    kIsWeb ? image.clone() : image,
+    TileMode.clamp,
+    TileMode.clamp,
+    Float64List.fromList([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
+    filterQuality: FilterQuality.medium,
+  );
+
+  void dispose() {
+    shader.dispose();
+    image.dispose();
+  }
+}
+
+class CatScene extends StatefulWidget {
+  const CatScene({super.key, required this.haptics, required this.onContact});
+  final bool haptics;
+  final ValueChanged<bool> onContact;
+  @override
+  State<CatScene> createState() => _CatSceneState();
+}
+
+class _CatSceneState extends State<CatScene>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  final _fur = FurSimulation();
+  late final Ticker _ticker;
+  Duration? _lastFrame;
+  CatTexture? _texture;
+  ui.Image? get _image => _texture?.image;
+  ByteData? _pixels;
+  String? _error;
+  int? _pointer;
+  Offset? _previous;
+  bool _contact = false;
+  bool _animate = true;
+  int _lastHaptic = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _ticker = createTicker((elapsed) {
+      final dt = _lastFrame == null
+          ? 1 / 60
+          : (elapsed - _lastFrame!).inMicroseconds / 1e6;
+      _lastFrame = elapsed;
+      _fur.advance(dt);
+    });
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final data = await rootBundle.load('assets/cats/tabby-realistic.png');
+      final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
+      final frame = await codec.getNextFrame();
+      codec.dispose();
+      final pixels = await frame.image.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      );
+      if (!mounted) {
+        frame.image.dispose();
+        return;
+      }
+      setState(() {
+        _texture = CatTexture(frame.image);
+        _pixels = pixels;
+        _error = null;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Could not load your cat.');
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _animate = !MediaQuery.disableAnimationsOf(context);
+    if (TickerMode.valuesOf(context).enabled) {
+      if (!_ticker.isActive) _ticker.start();
+    } else {
+      _ticker.stop();
+      _lastFrame = null;
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _lastFrame = null;
+      if (!_ticker.isActive && TickerMode.valuesOf(context).enabled) {
+        _ticker.start();
+      }
+    } else {
+      _ticker.stop();
+      _lastFrame = null;
+      _release();
+    }
+  }
+
+  void _setContact(bool value) {
+    if (value == _contact) return;
+    _contact = value;
+    widget.onContact(value);
+  }
+
+  void _release() {
+    _pointer = null;
+    _previous = null;
+    _fur.release();
+    _setContact(false);
+  }
+
+  void _pet(PointerEvent event, Rect rect) {
+    if (_image == null) return;
+    final point = Offset(
+      (event.localPosition.dx - rect.left) / rect.width,
+      (event.localPosition.dy - rect.top) / rect.height,
+    );
+    var hit = point.dx > 0 && point.dx < 1 && point.dy > 0 && point.dy < 1;
+    if (hit && _pixels != null) {
+      final x = (point.dx * _image!.width).floor();
+      final y = (point.dy * _image!.height).floor();
+      hit = _pixels!.getUint8((y * _image!.width + x) * 4 + 3) > 100;
+    }
+    if (!hit) {
+      _previous = null;
+      _fur.release();
+      _setContact(false);
+      return;
+    }
+    _fur.stroke(point, _previous == null ? Offset.zero : point - _previous!);
+    _previous = point;
+    _setContact(true);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (widget.haptics && now - _lastHaptic > 200) {
+      _lastHaptic = now;
+      HapticFeedback.lightImpact();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _ticker.dispose();
+    _fur.dispose();
+    _texture?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, bounds) {
+      final imageSize = _image == null
+          ? const Size(1024, 1536)
+          : Size(_image!.width.toDouble(), _image!.height.toDouble());
+      final fitted = applyBoxFit(
+        BoxFit.contain,
+        imageSize,
+        bounds.biggest * .98,
+      );
+      final rect = Alignment.center.inscribe(
+        fitted.destination,
+        Offset.zero & bounds.biggest,
+      );
+      return Semantics(
+        label: 'Photorealistic sleeping tabby cat. Stroke the fur to pet.',
+        child: MouseRegion(
+          cursor: SystemMouseCursors.grab,
+          child: Listener(
+            behavior: HitTestBehavior.opaque,
+            onPointerDown: (event) {
+              if (_pointer != null) return;
+              _pointer = event.pointer;
+              _pet(event, rect);
+            },
+            onPointerMove: (event) {
+              if (_pointer == event.pointer) _pet(event, rect);
+            },
+            onPointerUp: (event) {
+              if (_pointer == event.pointer) _release();
+            },
+            onPointerCancel: (event) {
+              if (_pointer == event.pointer) _release();
+            },
+            child: RepaintBoundary(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  CustomPaint(
+                    painter: RealisticCatPainter(
+                      texture: _texture,
+                      rect: rect,
+                      fur: _fur,
+                      animate: _animate,
+                    ),
+                  ),
+                  if (_image == null && _error == null)
+                    const Center(
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  if (_error != null)
+                    Center(
+                      child: TextButton(
+                        onPressed: _load,
+                        child: Text('$_error Tap to retry.'),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class RealisticCatPainter extends CustomPainter {
+  RealisticCatPainter({
+    required this.texture,
+    required this.rect,
+    required this.fur,
+    required this.animate,
+  }) : super(repaint: fur);
+  final CatTexture? texture;
+  final Rect rect;
+  final FurSimulation fur;
+  final bool animate;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (texture == null) return;
+    final image = texture!.image;
+    final imageSize = Size(image.width.toDouble(), image.height.toDouble());
+    // Soft contact shadow follows the actual silhouette, rather than an oval.
+    canvas.save();
+    canvas.translate(0, 7);
+    canvas.drawImageRect(
+      image,
+      Offset.zero & imageSize,
+      rect,
+      Paint()
+        ..colorFilter = const ColorFilter.mode(
+          Color(0x403D3025),
+          BlendMode.srcIn,
+        )
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 13),
+    );
+    canvas.restore();
+    fur.fillMesh(rect, imageSize, animate: animate);
+    final mesh = ui.Vertices.raw(
+      ui.VertexMode.triangles,
+      fur.positions,
+      textureCoordinates: fur.texture,
+      colors: fur.colors,
+      indices: fur.indices,
+    );
+    canvas.drawVertices(
+      mesh,
+      BlendMode.modulate,
+      Paint()
+        ..shader = texture!.shader
+        ..isAntiAlias = true,
+    );
+    mesh.dispose();
+  }
+
+  @override
+  bool shouldRepaint(RealisticCatPainter old) =>
+      old.texture != texture || old.rect != rect || old.animate != animate;
+}
