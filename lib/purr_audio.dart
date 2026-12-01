@@ -54,10 +54,16 @@ class PlayerPurrAudioOutput implements PurrAudioOutput {
 class PurrAudio {
   PurrAudio({
     PurrAudioOutput? output,
-    this.fadeDuration = const Duration(milliseconds: 160),
+    this.fadeDuration,
+    this.fadeInDuration = const Duration(milliseconds: 700),
+    this.fadeOutDuration = const Duration(milliseconds: 1800),
   }) : _output = output ?? PlayerPurrAudioOutput();
   final PurrAudioOutput _output;
-  final Duration fadeDuration;
+
+  /// Optional override for deterministic tests or custom envelopes.
+  final Duration? fadeDuration;
+  final Duration fadeInDuration;
+  final Duration fadeOutDuration;
   Future<void> _pending = Future<void>.value();
   bool _desired = false;
   bool _ready = false;
@@ -85,13 +91,13 @@ class PurrAudio {
               await _output.resume();
               _playing = true;
             }
-            await _fadeTo(.65, generation);
+            await _fadeTo(.65, generation, fadeDuration ?? fadeInDuration);
           } else if (_ready) {
             if (immediate) {
               _volume = 0;
               await _output.setVolume(0);
             } else {
-              await _fadeTo(0, generation);
+              await _fadeTo(0, generation, fadeDuration ?? fadeOutDuration);
             }
             if (generation != _generation) return;
             await _output.pause();
@@ -104,16 +110,20 @@ class PurrAudio {
     return _pending;
   }
 
-  Future<void> _fadeTo(double target, int generation) async {
+  Future<void> _fadeTo(double target, int generation, Duration duration) async {
     final start = _volume;
-    final steps = fadeDuration == Duration.zero ? 1 : 8;
+    final steps = duration == Duration.zero
+        ? 1
+        : (duration.inMilliseconds / 25).ceil().clamp(1, 120);
     for (var i = 1; i <= steps; i++) {
-      if (generation != _generation) return;
-      _volume = start + (target - start) * i / steps;
-      await _output.setVolume(_volume);
-      if (i < steps) {
-        await Future<void>.delayed(fadeDuration ~/ steps);
+      if (duration != Duration.zero) {
+        await Future<void>.delayed(duration ~/ steps);
       }
+      if (generation != _generation) return;
+      final progress = i / steps;
+      final eased = progress * progress * (3 - 2 * progress);
+      _volume = start + (target - start) * eased;
+      await _output.setVolume(_volume);
     }
   }
 

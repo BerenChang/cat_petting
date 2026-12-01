@@ -37,6 +37,59 @@ class FakePurrOutput implements PurrAudioOutput {
 }
 
 void main() {
+  testWidgets('Purr lingers after release and recontact reverses the fade', (
+    tester,
+  ) async {
+    final output = FakePurrOutput();
+    final audio = PurrAudio(output: output);
+    Future<void> tick(int count) async {
+      for (var i = 0; i < count; i++) {
+        await tester.pump(const Duration(milliseconds: 25));
+      }
+    }
+
+    final start = audio.setActive(true);
+    await tester.pump();
+    expect(output.events.last, 'resume');
+    await tick(14);
+    expect(output.volumes.last, inExclusiveRange(0, .65));
+    await tick(14);
+    await start;
+    expect(output.volumes.last, .65);
+
+    final release = audio.setActive(false);
+    await tester.pump();
+    await tick(18);
+    expect(
+      output.events.last,
+      'resume',
+      reason: 'Release must leave the loop playing during its fade',
+    );
+    expect(output.volumes.last, inExclusiveRange(0, .65));
+    final fadingVolume = output.volumes.last;
+    final recontact = audio.setActive(true);
+    await tester.pump();
+    await tick(30);
+    await Future.wait([release, recontact]);
+    expect(output.volumes.last, greaterThan(fadingVolume));
+    expect(
+      output.events.where((event) => event == 'resume').length,
+      1,
+      reason: 'Recontact must reuse the playing loop instead of cutting or restarting it',
+    );
+
+    final stop = audio.setActive(false);
+    await tester.pump();
+    await tick(60);
+    expect(output.volumes.last, greaterThan(0));
+    expect(output.events.last, 'resume');
+    await tick(12);
+    await stop;
+    expect(output.events.last, 'pause');
+    expect(output.volumes.last, 0);
+    await audio.dispose();
+  });
+
   test('Held contact uses a single player and releases to silence', () async {
     final output = FakePurrOutput();
     final audio = PurrAudio(output: output, fadeDuration: Duration.zero);

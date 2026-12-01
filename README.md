@@ -16,6 +16,9 @@ following the golf_pose_probe app workflow.
 - Original synthesized purr audio bundled offline, looping during contact with
   soft fades and an independent sound switch. iPhone Silent Mode is respected;
   audio mixes with other apps and stops when the app becomes inactive.
+- Compact icon-only sound/vibration controls above a full-height cat scene.
+  No decorative copy, card, footer controls, or drawn drop shadow. Transparent
+  image margins are excluded from layout while the original texture is preserved.
 - Lifecycle handling clears touch and pauses animation in the background.
 - iPhone only, portrait, iOS 15+, bundle ID `com.beren.catPetting`.
 - GitHub Actions unsigned iOS compile check and Codemagic unsigned/signed workflows.
@@ -117,7 +120,7 @@ ImageShader; CanvasKit gets a separate image handle so shader disposal cannot
 invalidate the source texture. Verified after the fix:
 
 - `flutter analyze`: no issues.
-- `flutter test`: all ten tests pass, including repeated rendering with the real asset
+- `flutter test`: all twelve tests pass, including repeated rendering with the real asset
   and continuous-haptic command ordering, held contact, toggle, cancellation,
   backgrounding, and disposal checks using a mocked iOS channel.
 - Audio tests cover delayed loading followed by release, fade cancellation, held
@@ -145,7 +148,7 @@ Connect processing, installation, and physical haptic testing must be verified s
 No remote repository, Apple app record, signing credentials, or cloud build is created
 by generating this source tree.
 
-## Version 0.3.0 device check
+## Version 0.4.0 device check
 
 This update replaces the front-facing artwork with a strict overhead black cat and
 replaces periodic impact feedback with native Core Haptics. On an iPhone with
@@ -154,7 +157,7 @@ contact. It does not restart on every pointer move. Core Haptics caps one contin
 event at 30 seconds; the advanced player handles looping for longer touches.
 
 After pushing the source, let the unsigned iOS compile check pass, then run
-Codemagic `ios-testflight` and install version 0.3.0 through TestFlight. No new App ID,
+Codemagic `ios-testflight` and install version 0.4.0 through TestFlight. No new App ID,
 certificate, provisioning profile, or capability is needed for this update.
 
 On iPhone: hold the cat for at least 35 seconds to check the native loop, stroke
@@ -163,8 +166,11 @@ the app. Vibration should remain continuous during contact and stop on each exit
 Returning to the app should leave vibration stopped until fresh contact.
 Physical vibration and the Swift/Xcode build cannot be verified on Windows.
 
-Purring now plays from a bundled eight-second synthesized WAV, with a 160 ms
-fade envelope and an independent Purring sound switch. Check sound and vibration
+Purring plays from a bundled eight-second synthesized WAV, with a smooth 700 ms
+fade-in and 1800 ms fade-out. Touching again during fade-out smoothly brings the
+same loop back up from its current volume. A normal finger release does not mute
+the audio immediately; switching sound off, backgrounding, and disposal still do.
+The speaker and vibration icons at the top toggle independently. Check sound and vibration
 together on iPhone, then mute each independently. Silent Mode silences the purr;
 it does not disable haptic feedback. Locking/backgrounding stops both effects.
 

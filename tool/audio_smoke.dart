@@ -41,7 +41,14 @@ class _AudioSmokeState extends State<AudioSmoke> {
           position.inMilliseconds < 100) {
         throw StateError('Loop did not continue playing');
       }
-      await _purr.setActive(false);
+      final fadeOut = _purr.setActive(false);
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      if (_player.state != PlayerState.playing ||
+          _player.volume <= 0 ||
+          _player.volume >= .65) {
+        throw StateError('Purr did not remain audible during the release fade');
+      }
+      await fadeOut;
       if (_player.state != PlayerState.paused || _player.volume != 0) {
         throw StateError('Release did not pause silent audio');
       }

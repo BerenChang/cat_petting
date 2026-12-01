@@ -15,7 +15,17 @@ void main() {
       final codec = await ui.instantiateImageCodec(bytes.buffer.asUint8List());
       final image = (await codec.getNextFrame()).image;
       codec.dispose();
-      final texture = CatTexture(image);
+      final source = catContentBounds(
+        image.width,
+        image.height,
+        await image.toByteData(format: ui.ImageByteFormat.rawRgba),
+      );
+      expect(
+        source.width,
+        lessThan(image.width * .7),
+        reason: 'Transparent side margins must not shrink the cat',
+      );
+      final texture = CatTexture(image, sourceRect: source);
       final fur = FurSimulation();
       for (var frame = 0; frame < 8; frame++) {
         if (frame > 0) fur.stroke(const Offset(.5, .5), const Offset(.01, .01));

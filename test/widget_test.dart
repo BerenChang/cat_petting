@@ -1,5 +1,6 @@
 import 'package:cat_petting/fur_simulation.dart';
 import 'package:cat_petting/main.dart';
+import 'package:cat_petting/cat_scene.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -47,10 +48,40 @@ void main() {
     await tester.pump();
     expect(
       tester
-          .widget<SwitchListTile>(find.byKey(const ValueKey('touch-feedback')))
-          .value,
+          .widget<IconButton>(find.byKey(const ValueKey('touch-feedback')))
+          .isSelected,
       false,
     );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Compact header leaves almost the whole phone for the cat', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const CatPettingApp());
+    expect(tester.takeException(), isNull);
+    expect(tester.getSize(find.byType(CatScene)).height, greaterThan(500));
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey('purr-sound'))).dy,
+      lessThan(56),
+    );
+    expect(
+      tester.getSize(find.byKey(const ValueKey('purr-sound'))).shortestSide,
+      greaterThanOrEqualTo(44),
+    );
+    await tester.tap(find.byKey(const ValueKey('purr-sound')));
+    await tester.pump();
+    expect(
+      tester
+          .widget<IconButton>(find.byKey(const ValueKey('purr-sound')))
+          .isSelected,
+      false,
+    );
+    expect(find.byTooltip('Enable purring'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

@@ -76,7 +76,12 @@ class FurSimulation extends ChangeNotifier {
     notifyListeners();
   }
 
-  void fillMesh(Rect rect, Size imageSize, {bool animate = true}) {
+  void fillMesh(
+    Rect rect,
+    Size imageSize, {
+    bool animate = true,
+    Offset textureOrigin = Offset.zero,
+  }) {
     final breathing = animate ? math.sin(time * math.pi / 2.1) : 0.0;
     for (var y = 0; y <= rows; y++) {
       for (var x = 0; x <= columns; x++) {
@@ -104,8 +109,8 @@ class FurSimulation extends ChangeNotifier {
         if (animate) px += math.sin(time * 1.4) * .004 * tail;
         positions[i * 2] = rect.left + px * rect.width;
         positions[i * 2 + 1] = rect.top + py * rect.height;
-        texture[i * 2] = u * imageSize.width;
-        texture[i * 2 + 1] = v * imageSize.height;
+        texture[i * 2] = textureOrigin.dx + u * imageSize.width;
+        texture[i * 2 + 1] = textureOrigin.dy + v * imageSize.height;
         final c = (255 * shade).round().clamp(0, 255);
         colors[i] = (0xFF000000 | c << 16 | c << 8 | c).toSigned(32);
       }

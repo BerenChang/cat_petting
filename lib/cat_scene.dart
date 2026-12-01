@@ -9,12 +9,43 @@ import 'fur_simulation.dart';
 import 'purr_haptics.dart';
 import 'purr_audio.dart';
 
+/// Ignore transparent asset margins when fitting the cat, preserving soft fur
+/// edges with a small source-space gutter. Sampling still uses the original PNG.
+Rect catContentBounds(int width, int height, ByteData? pixels) {
+  final full = Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble());
+  if (pixels == null) return full;
+  var left = width;
+  var top = height;
+  var right = -1;
+  var bottom = -1;
+  for (var y = 0; y < height; y++) {
+    for (var x = 0; x < width; x++) {
+      if (pixels.getUint8((y * width + x) * 4 + 3) <= 16) continue;
+      if (x < left) left = x;
+      if (x > right) right = x;
+      if (y < top) top = y;
+      if (y > bottom) bottom = y;
+    }
+  }
+  if (right < left) return full;
+  return Rect.fromLTRB(
+    left.toDouble(),
+    top.toDouble(),
+    right + 1.0,
+    bottom + 1.0,
+  ).inflate(18).intersect(full);
+}
+
 /// Own the texture and its shader for the entire scene, not a single frame.
 /// CanvasKit in Flutter 3.47 also owns the Image handle supplied to ImageShader,
 /// so give it a clone. Disposing the shader must not invalidate the source image.
 class CatTexture {
-  CatTexture(this.image);
+  CatTexture(this.image, {Rect? sourceRect})
+    : sourceRect =
+          sourceRect ??
+          Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble());
   final ui.Image image;
+  final Rect sourceRect;
   late final ui.ImageShader shader = ui.ImageShader(
     kIsWeb ? image.clone() : image,
     TileMode.clamp,
@@ -90,7 +121,14 @@ class _CatSceneState extends State<CatScene>
         return;
       }
       setState(() {
-        _texture = CatTexture(frame.image);
+        _texture = CatTexture(
+          frame.image,
+          sourceRect: catContentBounds(
+            frame.image.width,
+            frame.image.height,
+            pixels,
+          ),
+        );
         _pixels = pixels;
         _error = null;
       });
@@ -160,8 +198,15 @@ class _CatSceneState extends State<CatScene>
     );
     var hit = point.dx > 0 && point.dx < 1 && point.dy > 0 && point.dy < 1;
     if (hit && _pixels != null) {
-      final x = (point.dx * _image!.width).floor();
-      final y = (point.dy * _image!.height).floor();
+      final source = _texture!.sourceRect;
+      final x = (source.left + point.dx * source.width).floor().clamp(
+        0,
+        _image!.width - 1,
+      );
+      final y = (source.top + point.dy * source.height).floor().clamp(
+        0,
+        _image!.height - 1,
+      );
       hit = _pixels!.getUint8((y * _image!.width + x) * 4 + 3) > 100;
     }
     if (!hit) {
@@ -191,7 +236,7 @@ class _CatSceneState extends State<CatScene>
     builder: (context, bounds) {
       final imageSize = _image == null
           ? const Size(1024, 1536)
-          : Size(_image!.width.toDouble(), _image!.height.toDouble());
+          : _texture!.sourceRect.size;
       final fitted = applyBoxFit(
         BoxFit.contain,
         imageSize,
@@ -269,24 +314,13 @@ class RealisticCatPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (texture == null) return;
-    final image = texture!.image;
-    final imageSize = Size(image.width.toDouble(), image.height.toDouble());
-    // Soft contact shadow follows the actual silhouette, rather than an oval.
-    canvas.save();
-    canvas.translate(0, 7);
-    canvas.drawImageRect(
-      image,
-      Offset.zero & imageSize,
+    final source = texture!.sourceRect;
+    fur.fillMesh(
       rect,
-      Paint()
-        ..colorFilter = const ColorFilter.mode(
-          Color(0x403D3025),
-          BlendMode.srcIn,
-        )
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 13),
+      source.size,
+      animate: animate,
+      textureOrigin: source.topLeft,
     );
-    canvas.restore();
-    fur.fillMesh(rect, imageSize, animate: animate);
     final mesh = ui.Vertices.raw(
       ui.VertexMode.triangles,
       fur.positions,

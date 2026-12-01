@@ -28,121 +28,91 @@ class PettingScreen extends StatefulWidget {
 class _PettingScreenState extends State<PettingScreen> {
   bool _haptics = true;
   bool _sound = true;
-  bool _contact = false;
+
+  Widget _toggle({
+    required String keyName,
+    required String label,
+    required String tooltip,
+    required bool enabled,
+    required IconData icon,
+    required IconData selectedIcon,
+    required VoidCallback onPressed,
+  }) => Semantics(
+    label: label,
+    toggled: enabled,
+    child: IconButton(
+      key: ValueKey(keyName),
+      tooltip: tooltip,
+      isSelected: enabled,
+      icon: Icon(icon),
+      selectedIcon: Icon(selectedIcon),
+      onPressed: onPressed,
+      style: IconButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        foregroundColor: enabled
+            ? const Color(0xFF365540)
+            : const Color(0xFF8C8C82),
+        backgroundColor: enabled ? const Color(0xFFE4EADF) : Colors.transparent,
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => Scaffold(
     body: SafeArea(
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 600),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 18, 24, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'A LITTLE MOMENT OF CALM',
-                  style: TextStyle(
-                    fontSize: 10,
-                    letterSpacing: 2.5,
-                    color: Color(0xFF687466),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                const Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          constraints: const BoxConstraints(maxWidth: 800),
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 8, 2),
+                child: Row(
                   children: [
-                    Expanded(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          'Little Purr',
-                          style: TextStyle(
-                            fontFamily: 'Georgia',
-                            fontSize: 36,
-                            color: Color(0xFF293C31),
-                          ),
+                    const Expanded(
+                      child: Text(
+                        'Little Purr',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: 'Georgia',
+                          fontSize: 24,
+                          color: Color(0xFF293C31),
                         ),
                       ),
                     ),
-                    Icon(
-                      Icons.spa_outlined,
-                      color: Color(0xFF85917D),
-                      size: 24,
+                    _toggle(
+                      keyName: 'purr-sound',
+                      label: 'Purring sound',
+                      tooltip: _sound ? 'Mute purring' : 'Enable purring',
+                      enabled: _sound,
+                      icon: Icons.volume_off_outlined,
+                      selectedIcon: Icons.volume_up_rounded,
+                      onPressed: () => setState(() => _sound = !_sound),
+                    ),
+                    const SizedBox(width: 6),
+                    _toggle(
+                      keyName: 'touch-feedback',
+                      label: 'Vibration',
+                      tooltip: _haptics
+                          ? 'Disable vibration'
+                          : 'Enable vibration',
+                      enabled: _haptics,
+                      icon: Icons.smartphone_outlined,
+                      selectedIcon: Icons.vibration_rounded,
+                      onPressed: () => setState(() => _haptics = !_haptics),
                     ),
                   ],
                 ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Slow down. Stay a little.',
-                  style: TextStyle(color: Color(0xFF797B71), fontSize: 14),
+              ),
+              Expanded(
+                child: CatScene(
+                  haptics: _haptics,
+                  sound: _sound,
+                  onContact: (_) {},
                 ),
-                const SizedBox(height: 12),
-                Expanded(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(32),
-                      gradient: const RadialGradient(
-                        radius: .85,
-                        colors: [Color(0xFFECE6DA), Color(0xFFF2EEE6)],
-                      ),
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(32),
-                      child: CatScene(
-                        haptics: _haptics,
-                        sound: _sound,
-                        onContact: (value) {
-                          if (mounted) setState(() => _contact = value);
-                        },
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Center(
-                  child: Text(
-                    _contact ? 'That feels lovely.' : 'Gently stroke the fur',
-                    style: const TextStyle(
-                      color: Color(0xFF617565),
-                      fontSize: 14,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                const Center(
-                  child: Text(
-                    'A soft coat. A slower moment.',
-                    style: TextStyle(color: Color(0xFF969388), fontSize: 11),
-                  ),
-                ),
-                SwitchListTile.adaptive(
-                  key: const ValueKey('purr-sound'),
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text(
-                    'Purring sound',
-                    style: TextStyle(fontSize: 14),
-                  ),
-                  value: _sound,
-                  onChanged: (value) => setState(() => _sound = value),
-                ),
-                SwitchListTile.adaptive(
-                  key: const ValueKey('touch-feedback'),
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text(
-                    'Touch feedback',
-                    style: TextStyle(fontSize: 14),
-                  ),
-                  subtitle: const Text(
-                    'Continuous vibration while petting',
-                    style: TextStyle(fontSize: 11),
-                  ),
-                  value: _haptics,
-                  onChanged: (value) => setState(() => _haptics = value),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
