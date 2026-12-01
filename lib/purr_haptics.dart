@@ -6,6 +6,26 @@ class PurrHaptics {
   static const channel = MethodChannel('little_purr/haptics');
   bool _active = false;
   Future<void> _pending = Future<void>.value();
+  double? _intensity;
+
+  Future<void> setIntensity(double value) {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) {
+      return Future<void>.value();
+    }
+    final level = value.clamp(0.0, 1.0);
+    if (_intensity == level) return _pending;
+    _intensity = level;
+    _pending = _pending.then((_) async {
+      try {
+        await channel.invokeMethod<bool>('setIntensity', level);
+      } on MissingPluginException {
+        debugPrint('Vibration strength needs the updated iOS build.');
+      } on PlatformException catch (error) {
+        debugPrint('Haptics unavailable: ${error.code}');
+      }
+    });
+    return _pending;
+  }
 
   Future<void> setActive(bool active) {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) {

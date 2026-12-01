@@ -22,6 +22,19 @@ import UIKit
     )
     hapticsChannel = channel
     channel.setMethodCallHandler { [weak self] call, result in
+      if call.method == "setIntensity" {
+        guard let value = call.arguments as? NSNumber, value.doubleValue.isFinite else {
+          result(FlutterError(code: "bad_arguments", message: "Expected a finite number", details: nil))
+          return
+        }
+        do {
+          try self?.purrHaptics.setIntensity(value.floatValue)
+          result(true)
+        } catch {
+          result(FlutterError(code: "haptics_unavailable", message: error.localizedDescription, details: nil))
+        }
+        return
+      }
       guard call.method == "setActive" else {
         result(FlutterMethodNotImplemented)
         return
@@ -47,6 +60,18 @@ private final class PurrHapticsController: NSObject {
   private var player: CHHapticAdvancedPatternPlayer?
   private var wantsActive = false
   private var isPlaying = false
+  private var intensity: Float = 0.5
+
+  func setIntensity(_ value: Float) throws {
+    intensity = min(1, max(0, value))
+    if isPlaying { try applyIntensity() }
+  }
+
+  private func applyIntensity() throws {
+    try player?.sendParameters([
+      CHHapticDynamicParameter(parameterID: .hapticIntensityControl, value: intensity, relativeTime: 0)
+    ], atTime: CHHapticTimeImmediate)
+  }
 
   override init() {
     super.init()
@@ -101,7 +126,7 @@ private final class PurrHapticsController: NSObject {
     try engine.start()
     if player == nil {
       let event = CHHapticEvent(eventType: .hapticContinuous, parameters: [
-        CHHapticEventParameter(parameterID: .hapticIntensity, value: 0.32),
+        CHHapticEventParameter(parameterID: .hapticIntensity, value: 0.64),
         CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.0)
       ], relativeTime: 0, duration: 30)
       let pattern = try CHHapticPattern(events: [event], parameters: [])
@@ -113,6 +138,7 @@ private final class PurrHapticsController: NSObject {
       player = newPlayer
     }
     try player?.start(atTime: CHHapticTimeImmediate)
+    try applyIntensity()
     isPlaying = true
   }
 

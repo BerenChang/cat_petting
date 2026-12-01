@@ -1,7 +1,7 @@
 name: cat_petting
 description: A calming cat petting app for iPhone.
 publish_to: none
-version: 0.4.0+4
+version: 0.6.0+6
 environment:
   sdk: ^3.13.5
 dependencies:
@@ -9,12 +9,17 @@ dependencies:
     sdk: flutter
   cupertino_icons: ^1.0.8
   audioplayers: ^6.8.1
+  shared_preferences: ^2.5.6
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  shared_preferences_platform_interface: ^2.4.2
 flutter:
   uses-material-design: true
   assets:
     - assets/cats/black-overhead.png
     - assets/audio/purr.wav
+    - assets/audio/purr-2.wav
+    - assets/audio/purr-3.wav
+    - assets/backgrounds/warm-home.png

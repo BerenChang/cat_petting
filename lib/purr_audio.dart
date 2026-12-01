@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
@@ -14,6 +15,13 @@ abstract interface class PurrAudioOutput {
 class PlayerPurrAudioOutput implements PurrAudioOutput {
   PlayerPurrAudioOutput([this._player]);
   AudioPlayer? _player;
+  final _random = Random();
+  int _variation = 0;
+  static const recordings = [
+    'audio/purr.wav',
+    'audio/purr-2.wav',
+    'audio/purr-3.wav',
+  ];
 
   @override
   Future<void> prepare() async {
@@ -35,6 +43,10 @@ class PlayerPurrAudioOutput implements PurrAudioOutput {
 
   @override
   Future<void> resume() async {
+    // Choose a different real recording mix only while silent. Recontact
+    // during a fade reuses the playing loop and does not interrupt it.
+    _variation = (_variation + 1 + _random.nextInt(2)) % recordings.length;
+    await _player?.setSource(AssetSource(recordings[_variation]));
     await _player?.resume();
   }
 
@@ -71,6 +83,14 @@ class PurrAudio {
   bool _disposed = false;
   int _generation = 0;
   double _volume = 0;
+  double _level = .65;
+
+  /// Change the level without starting sound or interrupting a release fade.
+  Future<void> setVolume(double value) {
+    _level = value.clamp(0.0, 1.0);
+    if (!_desired || _disposed) return _pending;
+    return setActive(true, immediate: true);
+  }
 
   Future<void> setActive(bool active, {bool immediate = false}) {
     if (_disposed || (_desired == active && !immediate)) return _pending;
@@ -91,7 +111,7 @@ class PurrAudio {
               await _output.resume();
               _playing = true;
             }
-            await _fadeTo(.65, generation, fadeDuration ?? fadeInDuration);
+            await _fadeTo(_level, generation, fadeDuration ?? fadeInDuration);
           } else if (_ready) {
             if (immediate) {
               _volume = 0;

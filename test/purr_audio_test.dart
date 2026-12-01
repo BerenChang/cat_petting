@@ -37,6 +37,26 @@ class FakePurrOutput implements PurrAudioOutput {
 }
 
 void main() {
+  test(
+    'Volume setting stays silent until contact and survives mute/restart',
+    () async {
+      final output = FakePurrOutput();
+      final audio = PurrAudio(output: output, fadeDuration: Duration.zero);
+      await audio.setVolume(.22);
+      expect(output.events, isEmpty);
+      await audio.setActive(true);
+      expect(output.volumes.last, .22);
+      await audio.setVolume(.4);
+      expect(output.volumes.last, .4);
+      expect(output.events.where((e) => e == 'resume').length, 1);
+      await audio.setActive(false, immediate: true);
+      await audio.setVolume(.1);
+      expect(output.volumes.last, 0);
+      await audio.setActive(true);
+      expect(output.volumes.last, .1);
+      await audio.dispose();
+    },
+  );
   testWidgets('Purr lingers after release and recontact reverses the fade', (
     tester,
   ) async {

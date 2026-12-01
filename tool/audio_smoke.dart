@@ -31,10 +31,10 @@ class _AudioSmokeState extends State<AudioSmoke> {
     try {
       await _purr.setActive(true);
       final duration = await _player.getDuration();
-      if (duration == null || (duration.inMilliseconds - 8000).abs() > 100) {
-        throw StateError('Bundled 8-second loop did not decode');
+      if (duration == null || (duration.inMilliseconds - 15550).abs() > 100) {
+        throw StateError('Bundled recorded purr did not decode');
       }
-      await Future<void>.delayed(const Duration(milliseconds: 9500));
+      await Future<void>.delayed(const Duration(milliseconds: 17000));
       final position = await _player.getCurrentPosition();
       if (_player.state != PlayerState.playing ||
           position == null ||

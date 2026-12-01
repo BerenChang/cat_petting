@@ -13,7 +13,7 @@ void main() {
     calls.clear();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(PurrHaptics.channel, (call) async {
-          calls.add(call.arguments as bool);
+          if (call.method == 'setActive') calls.add(call.arguments as bool);
           return true;
         });
   });
@@ -36,6 +36,30 @@ void main() {
       expect(calls, [true, false]);
       await haptics.dispose();
       expect(calls, [true, false]);
+    },
+  );
+
+  test(
+    'Strength changes update the active player without restarting contact',
+    () async {
+      final events = <String>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(PurrHaptics.channel, (call) async {
+            events.add('${call.method}:${call.arguments}');
+            return true;
+          });
+      final haptics = PurrHaptics();
+      haptics.setIntensity(.5);
+      haptics.setActive(true);
+      haptics.setIntensity(.8);
+      haptics.setIntensity(.8);
+      await haptics.dispose();
+      expect(events, [
+        'setIntensity:0.5',
+        'setActive:true',
+        'setIntensity:0.8',
+        'setActive:false',
+      ]);
     },
   );
 

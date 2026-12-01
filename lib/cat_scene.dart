@@ -67,10 +67,14 @@ class CatScene extends StatefulWidget {
     required this.onContact,
     this.sound = true,
     this.audio,
+    this.volume = .65,
+    this.hapticStrength = .5,
   });
   final bool haptics;
   final bool sound;
   final PurrAudio? audio;
+  final double volume;
+  final double hapticStrength;
   final ValueChanged<bool> onContact;
   @override
   State<CatScene> createState() => _CatSceneState();
@@ -96,6 +100,8 @@ class _CatSceneState extends State<CatScene>
   void initState() {
     super.initState();
     _audio = widget.audio ?? PurrAudio();
+    _audio.setVolume(widget.volume);
+    _haptics.setIntensity(widget.hapticStrength);
     WidgetsBinding.instance.addObserver(this);
     _ticker = createTicker((elapsed) {
       final dt = _lastFrame == null
@@ -175,6 +181,10 @@ class _CatSceneState extends State<CatScene>
   @override
   void didUpdateWidget(CatScene oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.volume != widget.volume) _audio.setVolume(widget.volume);
+    if (oldWidget.hapticStrength != widget.hapticStrength) {
+      _haptics.setIntensity(widget.hapticStrength);
+    }
     if (oldWidget.haptics != widget.haptics) {
       _haptics.setActive(_contact && widget.haptics);
     }
@@ -190,15 +200,22 @@ class _CatSceneState extends State<CatScene>
     _setContact(false);
   }
 
-  void _pet(PointerEvent event, Rect rect) {
+  void _pet(PointerEvent event) {
     if (_image == null) return;
+    final source = _texture!.sourceRect;
+    final sample = _fur.texturePointAt(event.localPosition);
+    if (sample == null) {
+      _previous = null;
+      _fur.release();
+      _setContact(false);
+      return;
+    }
     final point = Offset(
-      (event.localPosition.dx - rect.left) / rect.width,
-      (event.localPosition.dy - rect.top) / rect.height,
+      (sample.dx - source.left) / source.width,
+      (sample.dy - source.top) / source.height,
     );
     var hit = point.dx > 0 && point.dx < 1 && point.dy > 0 && point.dy < 1;
     if (hit && _pixels != null) {
-      final source = _texture!.sourceRect;
       final x = (source.left + point.dx * source.width).floor().clamp(
         0,
         _image!.width - 1,
@@ -255,10 +272,10 @@ class _CatSceneState extends State<CatScene>
             onPointerDown: (event) {
               if (_pointer != null) return;
               _pointer = event.pointer;
-              _pet(event, rect);
+              _pet(event);
             },
             onPointerMove: (event) {
-              if (_pointer == event.pointer) _pet(event, rect);
+              if (_pointer == event.pointer) _pet(event);
             },
             onPointerUp: (event) {
               if (_pointer == event.pointer) _release();

@@ -1,8 +1,23 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 
 import 'cat_scene.dart';
+import 'pet_preferences.dart';
+import 'pet_settings_panel.dart';
 
-void main() => runApp(const CatPettingApp());
+void main() {
+  LicenseRegistry.addLicense(() async* {
+    yield const LicenseEntryWithLineBreaks(
+      ['Real cat recordings'],
+      'Purring Cat — Bertie, by Jim Mowatt. Public domain.\n'
+      'https://commons.wikimedia.org/wiki/File:Purring_cat_bertie.ogg\n\n'
+      'Whiskers’ purr, by Adam Cuerden. Public domain.\n'
+      'https://commons.wikimedia.org/wiki/File:Whiskers%27_purr.ogg\n\n'
+      'Edited, filtered, looped and layered into three variations for Little Purr.',
+    );
+  });
+  runApp(const CatPettingApp());
+}
 
 class CatPettingApp extends StatelessWidget {
   const CatPettingApp({super.key});
@@ -20,14 +35,42 @@ class CatPettingApp extends StatelessWidget {
 }
 
 class PettingScreen extends StatefulWidget {
-  const PettingScreen({super.key});
+  const PettingScreen({super.key, this.preferences});
+  final PetPreferences? preferences;
   @override
   State<PettingScreen> createState() => _PettingScreenState();
 }
 
 class _PettingScreenState extends State<PettingScreen> {
-  bool _haptics = true;
-  bool _sound = true;
+  late final PetPreferences _preferences;
+  bool get _haptics => _preferences.haptics;
+  bool get _sound => _preferences.sound;
+
+  @override
+  void initState() {
+    super.initState();
+    _preferences = widget.preferences ?? PetPreferences();
+    _preferences.addListener(_changed);
+    _preferences.load();
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _preferences.removeListener(_changed);
+    if (widget.preferences == null) _preferences.dispose();
+    super.dispose();
+  }
+
+  void _settings() => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (_) => PetSettingsPanel(preferences: _preferences),
+  );
 
   Widget _toggle({
     required String keyName,
@@ -59,63 +102,103 @@ class _PettingScreenState extends State<PettingScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 800),
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 8, 2),
-                child: Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'Little Purr',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: 'Georgia',
-                          fontSize: 24,
-                          color: Color(0xFF293C31),
-                        ),
-                      ),
-                    ),
-                    _toggle(
-                      keyName: 'purr-sound',
-                      label: 'Purring sound',
-                      tooltip: _sound ? 'Mute purring' : 'Enable purring',
-                      enabled: _sound,
-                      icon: Icons.volume_off_outlined,
-                      selectedIcon: Icons.volume_up_rounded,
-                      onPressed: () => setState(() => _sound = !_sound),
-                    ),
-                    const SizedBox(width: 6),
-                    _toggle(
-                      keyName: 'touch-feedback',
-                      label: 'Vibration',
-                      tooltip: _haptics
-                          ? 'Disable vibration'
-                          : 'Enable vibration',
-                      enabled: _haptics,
-                      icon: Icons.smartphone_outlined,
-                      selectedIcon: Icons.vibration_rounded,
-                      onPressed: () => setState(() => _haptics = !_haptics),
-                    ),
-                  ],
+    body: Stack(
+      fit: StackFit.expand,
+      children: [
+        Image.asset(
+          'assets/backgrounds/warm-home.png',
+          fit: BoxFit.cover,
+          excludeFromSemantics: true,
+          errorBuilder: (_, _, _) => const ColoredBox(color: Color(0xFFF1E5D3)),
+        ),
+        const Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: 140,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0xE6F6F1E6), Color(0x00F6F1E6)],
                 ),
               ),
-              Expanded(
-                child: CatScene(
-                  haptics: _haptics,
-                  sound: _sound,
-                  onContact: (_) {},
-                ),
-              ),
-            ],
+            ),
           ),
         ),
-      ),
+        SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 800),
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 8, 2),
+                    child: Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Little Purr',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: 'Georgia',
+                              fontSize: 24,
+                              color: Color(0xFF293C31),
+                            ),
+                          ),
+                        ),
+                        _toggle(
+                          keyName: 'purr-sound',
+                          label: 'Purring sound',
+                          tooltip: _sound ? 'Mute purring' : 'Enable purring',
+                          enabled: _sound,
+                          icon: Icons.volume_off_outlined,
+                          selectedIcon: Icons.volume_up_rounded,
+                          onPressed: () => _preferences.update(sound: !_sound),
+                        ),
+                        const SizedBox(width: 6),
+                        _toggle(
+                          keyName: 'touch-feedback',
+                          label: 'Vibration',
+                          tooltip: _haptics
+                              ? 'Disable vibration'
+                              : 'Enable vibration',
+                          enabled: _haptics,
+                          icon: Icons.smartphone_outlined,
+                          selectedIcon: Icons.vibration_rounded,
+                          onPressed: () =>
+                              _preferences.update(haptics: !_haptics),
+                        ),
+                        IconButton(
+                          key: const ValueKey('pet-settings'),
+                          tooltip: 'Settings',
+                          onPressed: _settings,
+                          icon: const Icon(Icons.tune_rounded),
+                          style: IconButton.styleFrom(
+                            minimumSize: const Size(48, 48),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: CatScene(
+                      haptics: _haptics,
+                      sound: _sound,
+                      volume: _preferences.volume,
+                      hapticStrength: _preferences.strength,
+                      onContact: (_) {},
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
     ),
   );
 }

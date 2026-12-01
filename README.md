@@ -7,16 +7,24 @@ following the golf_pose_probe app workflow.
 
 - Generated iOS, Windows, and web platform projects; Flutter 3.47.7 / Dart 3.13.5.
 - Generated photorealistic black cat viewed straight down from above, with transparent fur edges.
+- Warm overhead sofa/blanket home background, generated separately from the cat.
+- Independent randomly timed ear flicks and occasional tail swishes with quiet
+  pauses. Ear bases and tail root stay attached; idle motion respects Reduce Motion.
+  Touches map through the deformed mesh so moving fur remains pettable.
 - A 48 x 72 textured mesh, local stroke deformation, damped spring recovery,
   breathing, tail sway, and subtle contact shading. Image-alpha hit testing keeps
   empty space from responding to strokes. Artwork is fitted without stretching.
 - Native Core Haptics continuous vibration throughout contact on supported iPhones,
   with an off switch. No periodic impact taps. It stops on release, cancellation,
   leaving the cat, disabling feedback, or app inactivity/backgrounding.
-- Original synthesized purr audio bundled offline, looping during contact with
+- Three real purr mixes from public-domain cat recordings, layered with recorded
+  breath texture and bundled offline, looping during contact with
   soft fades and an independent sound switch. iPhone Silent Mode is respected;
   audio mixes with other apps and stops when the app becomes inactive.
-- Compact icon-only sound/vibration controls above a full-height cat scene.
+- Wider tail swishes and location-specific ear/tail reactions, with stronger
+  against-coat drag and raised fur that a with-coat stroke smooths down.
+- Compact icon-only sound/vibration/settings controls above a full-height cat scene.
+  Settings remember sound, vibration, volume and strength on the device.
   No decorative copy, card, footer controls, or drawn drop shadow. Transparent
   image margins are excluded from layout while the original texture is preserved.
 - Lifecycle handling clears touch and pauses animation in the background.
@@ -120,11 +128,16 @@ ImageShader; CanvasKit gets a separate image handle so shader disposal cannot
 invalidate the source texture. Verified after the fix:
 
 - `flutter analyze`: no issues.
-- `flutter test`: all twelve tests pass, including repeated rendering with the real asset
+- `flutter test`: all 22 tests pass. Checks include repeated rendering with the real asset
   and continuous-haptic command ordering, held contact, toggle, cancellation,
   backgrounding, and disposal checks using a mocked iOS channel.
+- Motion tests cover independent timing, bounded gestures, quiet pauses,
+  attached anatomy, reduced-motion stability, and inverse mesh touch mapping.
 - Audio tests cover delayed loading followed by release, fade cancellation, held
   contact without duplicate players, sound toggles, and immediate background silence.
+- Settings tests cover persisted snapshots, rapid slider writes, a slow initial
+  read racing a toggle, small-screen panel layout, level propagation and optional
+  haptics. Native command tests verify strength changes do not restart contact.
 - Real browser audio test passed: WAV decoding, playback beyond a full loop,
   fade to zero, pause, restart, and immediate stop.
 - `flutter build web --no-web-resources-cdn`: passes.
@@ -132,6 +145,7 @@ invalidate the source texture. Verified after the fix:
   including 60 visible frames, changed pixels under strokes, live mesh deformation,
   transparent-background hit testing, pointer release/cancellation, and no render errors.
 - Normal release preview visually inspected and exercised with a mouse stroke.
+- Volume changed in the actual browser settings panel and restored after a reload.
 
 To rerun the browser integration page independently of the normal app:
 
@@ -148,7 +162,7 @@ Connect processing, installation, and physical haptic testing must be verified s
 No remote repository, Apple app record, signing credentials, or cloud build is created
 by generating this source tree.
 
-## Version 0.4.0 device check
+## Version 0.6.0 device check
 
 This update replaces the front-facing artwork with a strict overhead black cat and
 replaces periodic impact feedback with native Core Haptics. On an iPhone with
@@ -157,7 +171,7 @@ contact. It does not restart on every pointer move. Core Haptics caps one contin
 event at 30 seconds; the advanced player handles looping for longer touches.
 
 After pushing the source, let the unsigned iOS compile check pass, then run
-Codemagic `ios-testflight` and install version 0.4.0 through TestFlight. No new App ID,
+Codemagic `ios-testflight` and install version 0.6.0 through TestFlight. No new App ID,
 certificate, provisioning profile, or capability is needed for this update.
 
 On iPhone: hold the cat for at least 35 seconds to check the native loop, stroke
@@ -166,13 +180,31 @@ the app. Vibration should remain continuous during contact and stop on each exit
 Returning to the app should leave vibration stopped until fresh contact.
 Physical vibration and the Swift/Xcode build cannot be verified on Windows.
 
-Purring plays from a bundled eight-second synthesized WAV, with a smooth 700 ms
+Watch the resting cat for 20-30 seconds to see independent ear twitches and tail
+swishes with varied pauses. Stroke the body and moving tail to verify contact
+alignment. Enable iPhone Reduce Motion to freeze idle deformation while retaining
+direct petting interaction. The drawn drop shadow remains removed.
+
+The generated home background and its final prompt are recorded in
+`assets/backgrounds/README.md`.
+
+Purring plays from one of three bundled 15.55-second real recording mixes, with a smooth 700 ms
 fade-in and 1800 ms fade-out. Touching again during fade-out smoothly brings the
 same loop back up from its current volume. A normal finger release does not mute
 the audio immediately; switching sound off, backgrounding, and disposal still do.
 The speaker and vibration icons at the top toggle independently. Check sound and vibration
 together on iPhone, then mute each independently. Silent Mode silences the purr;
 it does not disable haptic feedback. Locking/backgrounding stops both effects.
+
+Open the top settings icon to adjust volume and vibration strength. Both switches
+remain independent, and all four preferences survive app restart. Turning either
+effect off stops it immediately; changing a level never starts an inactive effect.
+Native strength updates the continuous player's intensity without restarting it.
+Pet head-to-tail then tail-to-head: the second direction lifts/darkens the coat
+and drags more strongly; a following head-to-tail stroke smooths it again.
+Head strokes twitch the nearer ear, back strokes produce a gentle tail response,
+and strokes near the tail produce a larger swish, with a cooldown between reactions.
+Audio sources and reproducible preparation are recorded in `assets/audio/README.md`.
 
 To verify the actual browser audio backend separately:
 
