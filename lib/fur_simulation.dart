@@ -5,11 +5,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'cat_idle_motion.dart';
+import 'petting_feedback.dart';
 
 /// A damped spring field: contact drags nearby fur, then relaxes over time.
 class FurSimulation extends ChangeNotifier {
-  FurSimulation({int? idleSeed}) : idle = CatIdleMotion(seed: idleSeed);
+  FurSimulation({int? idleSeed, this.nuzzle})
+    : idle = CatIdleMotion(seed: idleSeed);
   final CatIdleMotion idle;
+  final CatNuzzleMotion? nuzzle;
   static const columns = 48;
   static const rows = 72;
   static const count = (columns + 1) * (rows + 1);
@@ -122,6 +125,11 @@ class FurSimulation extends ChangeNotifier {
         );
         var px = u + dx[i] + (u - .5) * breathing * .009 * torso;
         var py = v + dy[i] + breathing * .0018 * torso;
+        if (animate && nuzzle != null) {
+          final lean = nuzzle!.displacement(Offset(u, v));
+          px += lean.dx;
+          py += lean.dy;
+        }
         var shade = 1.0;
         // A raised coat catches alternating light along the photographed fur;
         // a following head-to-tail stroke smooths this field back down.

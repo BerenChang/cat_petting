@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'fur_simulation.dart';
 import 'purr_haptics.dart';
 import 'purr_audio.dart';
+import 'petting_feedback.dart';
 
 /// Ignore transparent asset margins when fitting the cat, preserving soft fur
 /// edges with a small source-space gutter. Sampling still uses the original PNG.
@@ -82,7 +83,8 @@ class CatScene extends StatefulWidget {
 
 class _CatSceneState extends State<CatScene>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
-  final _fur = FurSimulation();
+  final _feedback = PettingFeedback();
+  late final _fur = FurSimulation(nuzzle: _feedback.nuzzle);
   final _haptics = PurrHaptics();
   late final PurrAudio _audio;
   late final Ticker _ticker;
@@ -93,6 +95,10 @@ class _CatSceneState extends State<CatScene>
   String? _error;
   int? _pointer;
   Offset? _previous;
+  Offset? _previousScreen;
+  Duration? _previousEventTime;
+  double _catHeight = 1;
+  double _hapticElapsed = 0;
   bool _contact = false;
   bool _animate = true;
 
@@ -108,6 +114,12 @@ class _CatSceneState extends State<CatScene>
           ? 1 / 60
           : (elapsed - _lastFrame!).inMicroseconds / 1e6;
       _lastFrame = elapsed;
+      _feedback.advance(dt, animate: _animate);
+      _hapticElapsed += dt;
+      if (_contact && widget.haptics && _hapticElapsed >= 1 / 30) {
+        _hapticElapsed = 0;
+        _haptics.setTexture(_feedback.texture);
+      }
       _fur.advance(dt);
     });
     _load();
@@ -152,6 +164,8 @@ class _CatSceneState extends State<CatScene>
     } else {
       _ticker.stop();
       _lastFrame = null;
+      _release();
+      _audio.setActive(false, immediate: true);
     }
   }
 
@@ -173,6 +187,13 @@ class _CatSceneState extends State<CatScene>
   void _setContact(bool value) {
     if (value == _contact) return;
     _contact = value;
+    if (value) {
+      _feedback.advance(0, animate: _animate);
+      if (widget.haptics) _haptics.setTexture(_feedback.texture);
+      _hapticElapsed = 0;
+    } else {
+      _feedback.release();
+    }
     _haptics.setActive(value && widget.haptics);
     _audio.setActive(value && widget.sound);
     widget.onContact(value);
@@ -186,6 +207,9 @@ class _CatSceneState extends State<CatScene>
       _haptics.setIntensity(widget.hapticStrength);
     }
     if (oldWidget.haptics != widget.haptics) {
+      if (widget.haptics && _contact) {
+        _haptics.setTexture(_feedback.texture);
+      }
       _haptics.setActive(_contact && widget.haptics);
     }
     if (oldWidget.sound != widget.sound) {
@@ -193,11 +217,17 @@ class _CatSceneState extends State<CatScene>
     }
   }
 
-  void _release() {
-    _pointer = null;
+  void _leaveCat() {
     _previous = null;
+    _previousScreen = null;
+    _previousEventTime = null;
     _fur.release();
     _setContact(false);
+  }
+
+  void _release() {
+    _pointer = null;
+    _leaveCat();
   }
 
   void _pet(PointerEvent event) {
@@ -205,9 +235,7 @@ class _CatSceneState extends State<CatScene>
     final source = _texture!.sourceRect;
     final sample = _fur.texturePointAt(event.localPosition);
     if (sample == null) {
-      _previous = null;
-      _fur.release();
-      _setContact(false);
+      _leaveCat();
       return;
     }
     final point = Offset(
@@ -227,13 +255,23 @@ class _CatSceneState extends State<CatScene>
       hit = _pixels!.getUint8((y * _image!.width + x) * 4 + 3) > 100;
     }
     if (!hit) {
-      _previous = null;
-      _fur.release();
-      _setContact(false);
+      _leaveCat();
       return;
     }
     _fur.stroke(point, _previous == null ? Offset.zero : point - _previous!);
+    final seconds = _previousEventTime == null
+        ? 0.0
+        : (event.timeStamp - _previousEventTime!).inMicroseconds / 1e6;
+    _feedback.touch(
+      point,
+      movement: _previousScreen == null
+          ? Offset.zero
+          : (event.localPosition - _previousScreen!) / _catHeight,
+      seconds: seconds,
+    );
     _previous = point;
+    _previousScreen = event.localPosition;
+    _previousEventTime = event.timeStamp;
     _setContact(true);
   }
 
@@ -263,6 +301,7 @@ class _CatSceneState extends State<CatScene>
         fitted.destination,
         Offset.zero & bounds.biggest,
       );
+      _catHeight = rect.height > 0 ? rect.height : 1;
       return Semantics(
         label: 'Photorealistic black cat viewed from above. Stroke the fur to pet.',
         child: MouseRegion(

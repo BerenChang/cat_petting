@@ -122,6 +122,7 @@ class _BrowserSmokeState extends State<BrowserSmoke> {
             pointer: 8,
             position: center + Offset(i.toDouble() * 2, i.toDouble()),
             delta: const Offset(2, 1),
+            timeStamp: Duration(milliseconds: i * 30),
           ),
         );
         await _frame();
@@ -142,9 +143,28 @@ class _BrowserSmokeState extends State<BrowserSmoke> {
         PointerDownEvent(pointer: 9, position: center),
       );
       await _frame();
+      if (!mounted) return;
+      final reducedMotion = MediaQuery.disableAnimationsOf(context);
+      var nuzzled = false;
+      for (var i = 0; i < 140; i++) {
+        await _frame();
+        if (paint.fur.nuzzle!.amount > .12) {
+          nuzzled = true;
+          break;
+        }
+      }
+      _check(
+        reducedMotion ? !nuzzled : nuzzled,
+        reducedMotion
+            ? 'Reduced motion suppresses nuzzling'
+            : 'Held contact animates a nuzzle',
+      );
       binding.handlePointerEvent(PointerUpEvent(pointer: 9, position: center));
       await _frame();
-      _check(!_contact, 'Pointer release ends petting');
+      _check(
+        !_contact && paint.fur.nuzzle!.amount == 0,
+        'Pointer release ends petting and nuzzling',
+      );
       for (var i = 0; i < 20; i++) {
         await _frame();
       }

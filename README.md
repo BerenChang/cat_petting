@@ -14,8 +14,9 @@ following the golf_pose_probe app workflow.
 - A 48 x 72 textured mesh, local stroke deformation, damped spring recovery,
   breathing, tail sway, and subtle contact shading. Image-alpha hit testing keeps
   empty space from responding to strokes. Artwork is fitted without stretching.
-- Native Core Haptics continuous vibration throughout contact on supported iPhones,
-  with an off switch. No periodic impact taps. It stops on release, cancellation,
+- Layered Core Haptics feedback on supported iPhones: soft contact, speed-driven
+  fur grain, resting purr, regional textures and animation-synced nuzzling,
+  with an off switch. No repeating impact taps. It stops on release, cancellation,
   leaving the cat, disabling feedback, or app inactivity/backgrounding.
 - Three real purr mixes from public-domain cat recordings, layered with recorded
   breath texture and bundled offline, looping during contact with
@@ -128,7 +129,7 @@ ImageShader; CanvasKit gets a separate image handle so shader disposal cannot
 invalidate the source texture. Verified after the fix:
 
 - `flutter analyze`: no issues.
-- `flutter test`: all 22 tests pass. Checks include repeated rendering with the real asset
+- `flutter test`: all 31 tests pass. Checks include repeated rendering with the real asset
   and continuous-haptic command ordering, held contact, toggle, cancellation,
   backgrounding, and disposal checks using a mocked iOS channel.
 - Motion tests cover independent timing, bounded gestures, quiet pauses,
@@ -141,7 +142,7 @@ invalidate the source texture. Verified after the fix:
 - Real browser audio test passed: WAV decoding, playback beyond a full loop,
   fade to zero, pause, restart, and immediate stop.
 - `flutter build web --no-web-resources-cdn`: passes.
-- Browser integration page: all 10 checks pass in Microsoft Edge (Chromium),
+- Browser integration page: all 11 checks pass in the in-app browser,
   including 60 visible frames, changed pixels under strokes, live mesh deformation,
   transparent-background hit testing, pointer release/cancellation, and no render errors.
 - Normal release preview visually inspected and exercised with a mouse stroke.
@@ -154,7 +155,7 @@ flutter build web --no-web-resources-cdn -t tool/browser_smoke.dart --output bui
 python -m http.server 8782 --bind 127.0.0.1 --directory build/browser-check
 ```
 
-Open `http://127.0.0.1:8782` and expect `PASS: 10 browser checks` above the cat.
+Open `http://127.0.0.1:8782` and expect `PASS: 11 browser checks` above the cat.
 This separate test build does not change the app's entry point or iOS build.
 
 A Windows pass does not prove the iOS Xcode build works. Cloud iOS compilation, distribution signing, App Store
@@ -166,9 +167,10 @@ by generating this source tree.
 
 This update replaces the front-facing artwork with a strict overhead black cat and
 replaces periodic impact feedback with native Core Haptics. On an iPhone with
-haptic hardware, a constant continuous event loops in the native player throughout
-contact. It does not restart on every pointer move. Core Haptics caps one continuous
-event at 30 seconds; the advanced player handles looping for longer touches.
+haptic hardware, one continuous event loops in the native player throughout
+contact, with live intensity and sharpness modulation. It does not restart on every
+pointer move. Core Haptics caps one continuous event at 30 seconds; the advanced
+player handles looping for longer touches.
 
 After pushing the source, let the unsigned iOS compile check pass, then run
 Codemagic `ios-testflight` and install version 0.6.0 through TestFlight. No new App ID,
@@ -176,7 +178,7 @@ certificate, provisioning profile, or capability is needed for this update.
 
 On iPhone: hold the cat for at least 35 seconds to check the native loop, stroke
 slowly, lift your finger, move onto empty space, disable feedback, and background
-the app. Vibration should remain continuous during contact and stop on each exit.
+the app. The purr should persist during contact and all feedback should stop on each exit.
 Returning to the app should leave vibration stopped until fresh contact.
 Physical vibration and the Swift/Xcode build cannot be verified on Windows.
 
@@ -205,6 +207,44 @@ and drags more strongly; a following head-to-tail stroke smooths it again.
 Head strokes twitch the nearer ear, back strokes produce a gentle tail response,
 and strokes near the tail produce a larger swish, with a cooldown between reactions.
 Audio sources and reproducible preparation are recorded in `assets/audio/README.md`.
+
+## Layered touch feedback
+
+The touch mix is `strength × clamp(purr + contact + fur friction + nuzzle, 0, .82)`.
+All layers modulate one native player; moving a finger never restarts it.
+
+| Interaction | Feedback |
+| --- | --- |
+| First contact | A soft 180 ms rounded envelope over the quiet purr. |
+| Sliding | Actual screen distance divided by elapsed pointer time and fitted cat height drives grain intensity, texture rate and sharpness. Against-coat strokes add resistance. |
+| Holding still | Friction fades away within 160 ms without requiring a new pointer event; only the low-sharpness purr remains between nuzzle gestures. Tiny input jitter stays quiet. |
+| Different regions | Head is velvety, neck soft, back denser, flanks lighter, tail more textured. Regional parameters blend rather than jump. Resting purr stays the same across regions. |
+| Cat nuzzling | After 2.8 seconds of calm upper-body contact, head/shoulders lean toward the touched side in two gentle presses across 2.4 seconds. Each pressure peak uses the same envelope as the animation, then pauses for at least 7 seconds. |
+
+Fast strokes, tail-only contact and Reduce Motion suppress nuzzling. With Reduce
+Motion, direct petting and its tactile feedback remain available. Release, leaving
+the opaque cat, cancellation, a hidden scene, disabling vibration and backgrounding
+stop feedback; returning from the background requires fresh contact. Re-entry
+clears old velocity so moving across empty space cannot create a friction burst.
+Volume and vibration strength still work independently and persist on device.
+
+`lib/petting_feedback.dart` owns the mix and shared nuzzle envelope; the existing
+textured mesh reads that envelope before drawing. The iOS bridge applies live
+intensity/sharpness to the retained player, following Apple's
+[continuous haptic parameter guidance](https://developer.apple.com/documentation/corehaptics/updating-continuous-and-transient-haptic-parameters-in-real-time).
+Texture updates run at most 30 times per second and coalesce behind a slow native
+channel, preserving prompt start/stop ordering instead of queuing old strokes.
+The purr modulation is a tactile approximation, independent of the recorded audio
+waveform. Browser/desktop previews show the animation but cannot reproduce iPhone
+haptics.
+
+Device acceptance: compare slow/fast and with/against-coat strokes, repeat them on
+head/neck/back/flanks/tail, then hold still and feel friction disappear. Hold the
+upper body to see and feel two matching nuzzle presses. Check Reduce Motion,
+strength zero, vibration off, release/cancel, moving into transparent space and
+background/foreground. Keep contact for 35 seconds to cross the native loop.
+Swift/Xcode compilation and actual tactile tuning still require a Mac build and
+a supported physical iPhone; Windows tests cannot verify those.
 
 To verify the actual browser audio backend separately:
 

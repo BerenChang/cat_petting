@@ -22,6 +22,22 @@ import UIKit
     )
     hapticsChannel = channel
     channel.setMethodCallHandler { [weak self] call, result in
+      if call.method == "setTexture" {
+        guard let values = call.arguments as? [String: Any],
+          let intensity = values["intensity"] as? NSNumber,
+          let sharpness = values["sharpness"] as? NSNumber,
+          intensity.doubleValue.isFinite, sharpness.doubleValue.isFinite else {
+          result(FlutterError(code: "bad_arguments", message: "Expected finite texture values", details: nil))
+          return
+        }
+        do {
+          try self?.purrHaptics.setTexture(intensity: intensity.floatValue, sharpness: sharpness.floatValue)
+          result(true)
+        } catch {
+          result(FlutterError(code: "haptics_unavailable", message: error.localizedDescription, details: nil))
+        }
+        return
+      }
       if call.method == "setIntensity" {
         guard let value = call.arguments as? NSNumber, value.doubleValue.isFinite else {
           result(FlutterError(code: "bad_arguments", message: "Expected a finite number", details: nil))
@@ -53,7 +69,7 @@ import UIKit
   }
 }
 
-/// Uses a constant continuous event, not a repeating sequence of impact taps.
+/// One continuous event with live intensity/sharpness for the layered touch mix.
 /// Kept in this file so the existing Runner target compiles it automatically.
 private final class PurrHapticsController: NSObject {
   private var engine: CHHapticEngine?
@@ -61,15 +77,28 @@ private final class PurrHapticsController: NSObject {
   private var wantsActive = false
   private var isPlaying = false
   private var intensity: Float = 0.5
+  private var textureIntensity: Float = 0.23
+  private var sharpness: Float = 0
 
   func setIntensity(_ value: Float) throws {
     intensity = min(1, max(0, value))
-    if isPlaying { try applyIntensity() }
+    if isPlaying { try applyTexture() }
   }
 
-  private func applyIntensity() throws {
+  func setTexture(intensity: Float, sharpness: Float) throws {
+    textureIntensity = min(1, max(0, intensity))
+    self.sharpness = min(1, max(0, sharpness))
+    guard wantsActive, UIApplication.shared.applicationState == .active else { return }
+    // Recover an interrupted engine only while the same contact is still wanted.
+    if isPlaying { try applyTexture() } else { try startIfNeeded() }
+  }
+
+  private func applyTexture() throws {
     try player?.sendParameters([
-      CHHapticDynamicParameter(parameterID: .hapticIntensityControl, value: intensity, relativeTime: 0)
+      CHHapticDynamicParameter(parameterID: .hapticIntensityControl,
+        value: intensity * textureIntensity, relativeTime: 0),
+      CHHapticDynamicParameter(parameterID: .hapticSharpnessControl,
+        value: sharpness, relativeTime: 0)
     ], atTime: CHHapticTimeImmediate)
   }
 
@@ -126,8 +155,9 @@ private final class PurrHapticsController: NSObject {
     try engine.start()
     if player == nil {
       let event = CHHapticEvent(eventType: .hapticContinuous, parameters: [
-        CHHapticEventParameter(parameterID: .hapticIntensity, value: 0.64),
-        CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.0)
+        CHHapticEventParameter(parameterID: .hapticIntensity, value: 1.0),
+        CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.0),
+        CHHapticEventParameter(parameterID: .attackTime, value: 0.02)
       ], relativeTime: 0, duration: 30)
       let pattern = try CHHapticPattern(events: [event], parameters: [])
       let newPlayer = try engine.makeAdvancedPlayer(with: pattern)
@@ -138,7 +168,8 @@ private final class PurrHapticsController: NSObject {
       player = newPlayer
     }
     try player?.start(atTime: CHHapticTimeImmediate)
-    try applyIntensity()
+    // The short attack keeps startup soft while applying the initial mix.
+    try applyTexture()
     isPlaying = true
   }
 
