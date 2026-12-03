@@ -9,6 +9,7 @@ import 'fur_simulation.dart';
 import 'purr_haptics.dart';
 import 'purr_audio.dart';
 import 'petting_feedback.dart';
+import 'cat_companion.dart';
 
 /// Ignore transparent asset margins when fitting the cat, preserving soft fur
 /// edges with a small source-space gutter. Sampling still uses the original PNG.
@@ -70,12 +71,14 @@ class CatScene extends StatefulWidget {
     this.audio,
     this.volume = .65,
     this.hapticStrength = .5,
+    this.companion = CatCompanion.midnight,
   });
   final bool haptics;
   final bool sound;
   final PurrAudio? audio;
   final double volume;
   final double hapticStrength;
+  final CatCompanion companion;
   final ValueChanged<bool> onContact;
   @override
   State<CatScene> createState() => _CatSceneState();
@@ -83,8 +86,8 @@ class CatScene extends StatefulWidget {
 
 class _CatSceneState extends State<CatScene>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
-  final _feedback = PettingFeedback();
-  late final _fur = FurSimulation(nuzzle: _feedback.nuzzle);
+  late PettingFeedback _feedback;
+  late FurSimulation _fur;
   final _haptics = PurrHaptics();
   late final PurrAudio _audio;
   late final Ticker _ticker;
@@ -99,12 +102,26 @@ class _CatSceneState extends State<CatScene>
   Duration? _previousEventTime;
   double _catHeight = 1;
   double _hapticElapsed = 0;
+  double _audioElapsed = 0;
+  double _frameElapsed = 0;
   bool _contact = false;
   bool _animate = true;
+  int _loadGeneration = 0;
+
+  void _configureCompanion() {
+    _feedback = PettingFeedback(companion: widget.companion);
+    _fur = FurSimulation(
+      nuzzle: _feedback.nuzzle,
+      behavior: _feedback.behavior,
+      anatomy: widget.companion.anatomy,
+      activity: widget.companion.activity,
+    );
+  }
 
   @override
   void initState() {
     super.initState();
+    _configureCompanion();
     _audio = widget.audio ?? PurrAudio();
     _audio.setVolume(widget.volume);
     _haptics.setIntensity(widget.hapticStrength);
@@ -114,27 +131,42 @@ class _CatSceneState extends State<CatScene>
           ? 1 / 60
           : (elapsed - _lastFrame!).inMicroseconds / 1e6;
       _lastFrame = elapsed;
-      _feedback.advance(dt, animate: _animate);
-      _hapticElapsed += dt;
+      _frameElapsed += dt;
+      // Idle breathing needs fewer frames; direct touch retains 60 Hz updates.
+      if (_frameElapsed < (_contact ? 1 / 60 : 1 / 30) - .001) return;
+      final step = _frameElapsed;
+      _frameElapsed = 0;
+      _feedback.advance(step, animate: _animate);
+      _hapticElapsed += step;
+      _audioElapsed += step;
+      if (_contact && widget.sound && _audioElapsed >= .1) {
+        _audioElapsed = 0;
+        _audio.setExpression(_feedback.purrGain);
+      }
       if (_contact && widget.haptics && _hapticElapsed >= 1 / 30) {
         _hapticElapsed = 0;
         _haptics.setTexture(_feedback.texture);
       }
-      _fur.advance(dt);
+      _fur.advance(step);
+      if (!_animate && !_contact && _fur.settled) {
+        _ticker.stop();
+        _lastFrame = null;
+      }
     });
     _load();
   }
 
   Future<void> _load() async {
+    final generation = ++_loadGeneration;
     try {
-      final data = await rootBundle.load('assets/cats/black-overhead.png');
+      final data = await rootBundle.load(widget.companion.asset);
       final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
       final frame = await codec.getNextFrame();
       codec.dispose();
       final pixels = await frame.image.toByteData(
         format: ui.ImageByteFormat.rawRgba,
       );
-      if (!mounted) {
+      if (!mounted || generation != _loadGeneration) {
         frame.image.dispose();
         return;
       }
@@ -151,7 +183,9 @@ class _CatSceneState extends State<CatScene>
         _error = null;
       });
     } catch (_) {
-      if (mounted) setState(() => _error = 'Could not load your cat.');
+      if (mounted && generation == _loadGeneration) {
+        setState(() => _error = 'Could not load your cat.');
+      }
     }
   }
 
@@ -191,6 +225,8 @@ class _CatSceneState extends State<CatScene>
       _feedback.advance(0, animate: _animate);
       if (widget.haptics) _haptics.setTexture(_feedback.texture);
       _hapticElapsed = 0;
+      _audio.setExpression(_feedback.purrGain);
+      _audioElapsed = 0;
     } else {
       _feedback.release();
     }
@@ -202,6 +238,17 @@ class _CatSceneState extends State<CatScene>
   @override
   void didUpdateWidget(CatScene oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.companion != widget.companion) {
+      _release();
+      _fur.dispose();
+      _texture?.dispose();
+      _texture = null;
+      _pixels = null;
+      _error = null;
+      _audio.setActive(false, immediate: true);
+      _configureCompanion();
+      _load();
+    }
     if (oldWidget.volume != widget.volume) _audio.setVolume(widget.volume);
     if (oldWidget.hapticStrength != widget.hapticStrength) {
       _haptics.setIntensity(widget.hapticStrength);
@@ -213,6 +260,7 @@ class _CatSceneState extends State<CatScene>
       _haptics.setActive(_contact && widget.haptics);
     }
     if (oldWidget.sound != widget.sound) {
+      if (widget.sound && _contact) _audio.setExpression(_feedback.purrGain);
       _audio.setActive(_contact && widget.sound, immediate: !widget.sound);
     }
   }
@@ -226,12 +274,13 @@ class _CatSceneState extends State<CatScene>
   }
 
   void _release() {
+    if (!mounted) return;
     _pointer = null;
     _leaveCat();
   }
 
   void _pet(PointerEvent event) {
-    if (_image == null) return;
+    if (!mounted || _image == null) return;
     final source = _texture!.sourceRect;
     final sample = _fur.texturePointAt(event.localPosition);
     if (sample == null) {
@@ -259,6 +308,11 @@ class _CatSceneState extends State<CatScene>
       return;
     }
     _fur.stroke(point, _previous == null ? Offset.zero : point - _previous!);
+    if (!_ticker.isActive) {
+      _lastFrame = null;
+      _frameElapsed = 0;
+      _ticker.start();
+    }
     final seconds = _previousEventTime == null
         ? 0.0
         : (event.timeStamp - _previousEventTime!).inMicroseconds / 1e6;
@@ -303,7 +357,8 @@ class _CatSceneState extends State<CatScene>
       );
       _catHeight = rect.height > 0 ? rect.height : 1;
       return Semantics(
-        label: 'Photorealistic black cat viewed from above. Stroke the fur to pet.',
+        label:
+            '${widget.companion.label}, ${widget.companion.description.toLowerCase()}. Stroke the fur to pet.',
         child: MouseRegion(
           cursor: SystemMouseCursors.grab,
           child: Listener(

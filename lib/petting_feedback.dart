@@ -2,6 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/painting.dart';
 
+import 'cat_behavior.dart';
+import 'cat_companion.dart';
+
 enum CatTouchRegion { head, neck, back, flank, tail }
 
 /// Coordinates follow the fitted, alpha-tested artwork: head above, tail below.
@@ -23,6 +26,13 @@ class HapticTexture {
 /// Two gentle presses toward the hand, with quiet time between invitations.
 /// The renderer and haptic mixer read the very same envelope.
 class CatNuzzleMotion {
+  CatNuzzleMotion({int? seed, this.pace = 1}) : _random = math.Random(seed) {
+    _wait = (2.6 + _random.nextDouble() * .6) * pace;
+  }
+  final double pace;
+  final math.Random _random;
+  late double _wait;
+  double _duration = 2.4;
   Offset? target;
   double amount = 0;
   double _quiet = 0;
@@ -40,6 +50,7 @@ class CatNuzzleMotion {
     Offset? contact,
     double speed, {
     bool enabled = true,
+    double calmness = .2,
   }) {
     if (!enabled || contact == null || contact.dy > .68 || speed > .8) {
       reset();
@@ -48,34 +59,42 @@ class CatNuzzleMotion {
     _cooldown = math.max(0, _cooldown - dt);
     if (!active) {
       _quiet = speed < .25 ? _quiet + dt : 0;
-      if (_quiet < 2.8 || _cooldown > 0) return;
+      if (_quiet < _wait || _cooldown > 0) return;
       target = contact;
       _elapsed = 0;
       _quiet = 0;
+      _duration = 2.2 + _random.nextDouble() * .6 + calmness * .25;
     }
     _elapsed += dt;
-    final progress = (_elapsed / 2.4).clamp(0.0, 1.0);
+    final progress = (_elapsed / _duration).clamp(0.0, 1.0);
     amount =
         math.pow(math.sin(math.pi * progress), 2).toDouble() *
         math.pow(math.sin(2 * math.pi * progress), 2).toDouble();
     if (progress >= 1) {
       target = null;
       amount = 0;
-      _cooldown = 7;
+      _cooldown = (7 + _random.nextDouble() * 4 + calmness * 2) * pace;
+      _wait = (2.6 + _random.nextDouble() * 1.2) * pace;
     }
   }
 
   Offset displacement(Offset point) {
+    return lean * weightAt(point);
+  }
+
+  Offset get lean {
     if (target == null || amount == 0) return Offset.zero;
+    final side = target!.dx < .5 ? -1.0 : 1.0;
+    return Offset(side * .038, (target!.dy - .25) * .025) * amount;
+  }
+
+  static double weightAt(Offset point) {
     // Neck/shoulders remain anchored while the head and upper body lean.
-    final weight =
-        math.exp(
+    return math.exp(
           -math.pow((point.dx - .5) / .42, 2) -
               math.pow((point.dy - .2) / .32, 2),
         ) *
         (1 - point.dy / .68).clamp(0.0, 1.0);
-    final side = target!.dx < .5 ? -1.0 : 1.0;
-    return Offset(side * .038, (target!.dy - .25) * .025) * amount * weight;
   }
 }
 
@@ -83,7 +102,12 @@ class CatNuzzleMotion {
 /// Motion uses screen distance / rendered cat height, independent of mesh motion
 /// and pointer event frequency. No pointer events means friction decays to zero.
 class PettingFeedback {
-  final nuzzle = CatNuzzleMotion();
+  PettingFeedback({int? seed, this.companion = CatCompanion.midnight})
+    : nuzzle = CatNuzzleMotion(seed: seed, pace: companion.nuzzlePace),
+      behavior = CatBehavior(settleRate: companion.settleRate);
+  final CatCompanion companion;
+  final CatBehavior behavior;
+  final CatNuzzleMotion nuzzle;
   Offset? _point;
   double _age = 0;
   double _motionAge = 1;
@@ -99,6 +123,7 @@ class PettingFeedback {
       : _speed * math.exp(-math.max(0, _motionAge - .04) * 24);
   CatTouchRegion get region => catTouchRegion(_point ?? const Offset(.5, .5));
   bool get active => _point != null;
+  double get purrGain => .7 + .18 * behavior.calmness + .12 * behavior.breath;
 
   void touch(
     Offset point, {
@@ -137,12 +162,19 @@ class PettingFeedback {
   }
 
   void advance(double seconds, {bool animate = true}) {
-    final dt = seconds.clamp(0.0, 1 / 30);
+    final dt = seconds.clamp(0.0, .25);
+    behavior.advance(dt, contact: active, speed: speed);
     if (!active) return;
     _age += dt;
     _motionAge += dt;
     final velocity = speed;
-    nuzzle.advance(dt, _point, velocity, enabled: animate);
+    nuzzle.advance(
+      dt,
+      _point,
+      velocity,
+      enabled: animate,
+      calmness: behavior.calmness,
+    );
     final (roughness, crispness) = switch (region) {
       CatTouchRegion.head => (.62, .08),
       CatTouchRegion.neck => (.8, .13),
@@ -159,14 +191,16 @@ class PettingFeedback {
     friction =
         math.sqrt(motion) *
         .28 *
+        companion.coatGrip *
         _roughness *
         (1 + .22 * _against) *
         (.78 + .22 * math.sin(_grainPhase));
     final contact = _age < .18 ? .13 * math.sin(math.pi * _age / .18) : 0.0;
     final purr =
-        .23 +
-        .025 * math.sin(_age * 2 * math.pi * 3.7) +
-        .015 * math.sin(_age * 2 * math.pi * .8);
+        .2 +
+        .025 * behavior.calmness +
+        .025 * behavior.breath +
+        .022 * math.sin(_age * 2 * math.pi * 3.7);
     // Soft cap leaves room for layers even at the user's maximum strength.
     texture = HapticTexture(
       (purr + contact + friction + nuzzle.amount * .2).clamp(0.0, .82),

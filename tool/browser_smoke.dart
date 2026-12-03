@@ -8,6 +8,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:cat_petting/cat_scene.dart';
 import 'package:cat_petting/fur_simulation.dart';
+import 'package:cat_petting/cat_companion.dart';
 
 void main() => runApp(const MaterialApp(home: BrowserSmoke()));
 
@@ -20,6 +21,7 @@ class BrowserSmoke extends StatefulWidget {
 class _BrowserSmokeState extends State<BrowserSmoke> {
   final _scene = GlobalKey();
   bool _contact = false;
+  CatCompanion _companion = CatCompanion.midnight;
   String _status = 'Running browser checks...';
   final _errors = <String>[];
   final _passed = <String>[];
@@ -43,6 +45,22 @@ class _BrowserSmokeState extends State<BrowserSmoke> {
   Future<void> _frame() async {
     await Future<void>.delayed(const Duration(milliseconds: 30));
     await WidgetsBinding.instance.endOfFrame;
+  }
+
+  RenderCustomPaint? _findCatPaint() {
+    RenderCustomPaint? result;
+    void visit(RenderObject object) {
+      if (object is RenderCustomPaint &&
+          object.painter is RealisticCatPainter &&
+          (object.painter! as RealisticCatPainter).texture != null) {
+        result = object;
+      }
+      object.visitChildren(visit);
+    }
+
+    final render = _scene.currentContext?.findRenderObject();
+    if (render != null) visit(render);
+    return result;
   }
 
   Future<void> _run() async {
@@ -86,22 +104,14 @@ class _BrowserSmokeState extends State<BrowserSmoke> {
 
       RenderCustomPaint? catPaint;
       for (var attempt = 0; attempt < 150; attempt++) {
-        void visit(RenderObject object) {
-          if (object is RenderCustomPaint &&
-              object.painter is RealisticCatPainter &&
-              (object.painter! as RealisticCatPainter).texture != null) {
-            catPaint = object;
-          }
-          object.visitChildren(visit);
-        }
-
-        visit(_scene.currentContext!.findRenderObject()!);
+        catPaint = _findCatPaint();
         if (catPaint != null) break;
         await _frame();
       }
       _check(catPaint != null, 'Scene loads the bundled cat');
-      final paint = catPaint!.painter! as RealisticCatPainter;
-      final origin = catPaint!.localToGlobal(Offset.zero);
+      final loadedPaint = catPaint!;
+      final paint = loadedPaint.painter! as RealisticCatPainter;
+      final origin = loadedPaint.localToGlobal(Offset.zero);
       final center = origin + paint.rect.center;
       final outside = origin + const Offset(1, 1);
       final binding = GestureBinding.instance;
@@ -165,6 +175,34 @@ class _BrowserSmokeState extends State<BrowserSmoke> {
         !_contact && paint.fur.nuzzle!.amount == 0,
         'Pointer release ends petting and nuzzling',
       );
+      for (final companion in CatCompanion.values) {
+        if (!mounted) return;
+        setState(() => _companion = companion);
+        await _frame();
+        RenderCustomPaint? selected;
+        for (var i = 0; i < 150; i++) {
+          selected = _findCatPaint();
+          if (selected != null) break;
+          await _frame();
+        }
+        if (selected == null) {
+          throw StateError('${companion.label} did not load');
+        }
+        final selectedPainter = selected.painter! as RealisticCatPainter;
+        final touch = selected.localToGlobal(selectedPainter.rect.center);
+        binding.handlePointerEvent(
+          PointerDownEvent(pointer: 20 + companion.index, position: touch),
+        );
+        await _frame();
+        _check(
+          _contact && identical(selectedPainter.fur.anatomy, companion.anatomy),
+          '${companion.label} loads with its anatomy and accepts touch',
+        );
+        binding.handlePointerEvent(
+          PointerUpEvent(pointer: 20 + companion.index, position: touch),
+        );
+        await _frame();
+      }
       for (var i = 0; i < 20; i++) {
         await _frame();
       }
@@ -206,7 +244,9 @@ class _BrowserSmokeState extends State<BrowserSmoke> {
           Expanded(
             child: CatScene(
               key: _scene,
+              companion: _companion,
               haptics: false,
+              sound: false,
               onContact: (value) {
                 _contact = value;
               },

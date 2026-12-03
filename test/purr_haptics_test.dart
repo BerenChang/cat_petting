@@ -247,6 +247,26 @@ void main() {
       gesture = await tester.startGesture(point);
       await tester.pump();
       expect(calls.last, true);
+      await tester.tap(find.byKey(const ValueKey('pet-settings')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(
+        calls.last,
+        false,
+        reason: 'Settings must end the underlying touch',
+      );
+      await tester.tap(find.byTooltip('Close settings'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(
+        calls.last,
+        false,
+        reason: 'Closing settings must require a fresh touch',
+      );
+      await gesture.up();
+      gesture = await tester.startGesture(point);
+      await tester.pump();
+      expect(calls.last, true);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       await tester.pump();
       expect(calls.last, false);

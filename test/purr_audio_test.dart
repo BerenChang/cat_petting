@@ -38,6 +38,58 @@ class FakePurrOutput implements PurrAudioOutput {
 
 void main() {
   test(
+    'Expression follows comfort without restarting or waking a muted loop',
+    () async {
+      final output = FakePurrOutput();
+      final audio = PurrAudio(output: output, fadeDuration: Duration.zero);
+      await audio.setExpression(.7);
+      expect(output.events, isEmpty);
+      await audio.setActive(true);
+      expect(output.volumes.last, closeTo(.65 * .7, 1e-9));
+      for (var i = 0; i < 100; i++) {
+        audio.setExpression(.7 + i / 1000);
+      }
+      await audio.setExpression(.9);
+      expect(output.volumes.last, closeTo(.65 * .9, 1e-9));
+      expect(output.events, ['prepare', 'resume']);
+      await audio.setActive(false, immediate: true);
+      await audio.setExpression(1);
+      expect(output.volumes.last, 0);
+      expect(output.events.last, 'pause');
+      await audio.dispose();
+      await audio.setExpression(.8);
+      expect(output.events.last, 'dispose');
+    },
+  );
+
+  testWidgets(
+    'Breathing changes preserve fade progress and release reaches silence',
+    (tester) async {
+      final output = FakePurrOutput();
+      final audio = PurrAudio(output: output);
+      final started = audio.setActive(true);
+      await tester.pump();
+      for (var i = 0; i < 28; i++) {
+        audio.setExpression(.8);
+        await tester.pump(const Duration(milliseconds: 25));
+      }
+      await started;
+      await tester.pump();
+      expect(output.volumes.last, closeTo(.65 * .8, 1e-9));
+      expect(output.events.where((e) => e == 'resume').length, 1);
+      final stopped = audio.setActive(false);
+      await tester.pump();
+      for (var i = 0; i < 72; i++) {
+        await tester.pump(const Duration(milliseconds: 25));
+      }
+      await stopped;
+      expect(output.volumes.last, 0);
+      expect(output.events.last, 'pause');
+      await audio.dispose();
+    },
+  );
+
+  test(
     'Volume setting stays silent until contact and survives mute/restart',
     () async {
       final output = FakePurrOutput();

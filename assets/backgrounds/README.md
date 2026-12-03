@@ -1,5 +1,10 @@
 # Warm home background
 
+Version 0.7 also bundles `sage-linen.png`, an original photographic overhead
+sage quilt generated with built-in image_gen. Its complete final prompt is in
+`sage-prompt.txt`. Both backgrounds are opaque and selected in settings; neither
+changes the cat texture or adds a drawn cat shadow.
+
 `warm-home.png` is an original opaque overhead sofa/blanket background generated
 with the built-in image_gen tool for Little Purr. It is separate from the animated
 cat texture. The prior request to remove the cat's drawn shadow remains respected.

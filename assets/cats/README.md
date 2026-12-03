@@ -1,6 +1,10 @@
 # Cat artwork
 
-Current app asset: `black-overhead.png` (1024 x 1536, RGBA).
+App assets: `black-overhead.png` (Midnight) and `silver-overhead.png` (Mist),
+both 1024 x 1536 RGBA, with real transparency and individually mapped ear/tail
+attachments. The silver coat was created using built-in image_gen as an edit of
+the black overhead texture, preserving its pose and silhouette. Its complete
+prompt is in `silver-prompt.txt`; the original black texture is unchanged.
 Generated with the built-in image_gen tool, using the user's supplied overhead cat
 photo as a pose reference. Strict overhead view of the back, head at the top and
 tail below. The original front-view tabby remains below as an unused archived asset.

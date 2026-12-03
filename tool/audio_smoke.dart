@@ -41,6 +41,14 @@ class _AudioSmokeState extends State<AudioSmoke> {
           position.inMilliseconds < 100) {
         throw StateError('Loop did not continue playing');
       }
+      await _purr.setExpression(.75);
+      if ((_player.volume - .65 * .75).abs() > .01 ||
+          _player.state != PlayerState.playing) {
+        throw StateError(
+          'Breathing expression did not modulate the existing player',
+        );
+      }
+      await _purr.setExpression(1);
       final fadeOut = _purr.setActive(false);
       await Future<void>.delayed(const Duration(milliseconds: 500));
       if (_player.state != PlayerState.playing ||
@@ -59,7 +67,7 @@ class _AudioSmokeState extends State<AudioSmoke> {
       }
       if (mounted) {
         setState(
-          () => _status = 'PASS: decode, playback, looping, fade-out, restart and immediate stop',
+          () => _status = 'PASS: decode, playback, looping, expression, fade-out, restart and immediate stop',
         );
       }
     } catch (error) {

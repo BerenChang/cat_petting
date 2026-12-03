@@ -84,6 +84,28 @@ class PurrAudio {
   int _generation = 0;
   double _volume = 0;
   double _level = .65;
+  double _expression = 1;
+  bool _expressionQueued = false;
+
+  /// A shared breath/comfort gain, independent of the user's volume and fades.
+  /// Changes never reload a recording, restart a fade or awaken muted audio.
+  Future<void> setExpression(double value) {
+    _expression = value.isFinite ? value.clamp(0.0, 1.0) : 1;
+    if (_disposed || !_desired || !_playing || !_ready || _expressionQueued) {
+      return _pending;
+    }
+    _expressionQueued = true;
+    _pending = _pending
+        .then((_) async {
+          _expressionQueued = false;
+          if (_disposed || !_desired || !_playing) return;
+          await _output.setVolume(_volume * _expression);
+        })
+        .catchError((Object error) {
+          debugPrint('Purr expression unavailable: $error');
+        });
+    return _pending;
+  }
 
   /// Change the level without starting sound or interrupting a release fade.
   Future<void> setVolume(double value) {
@@ -143,7 +165,7 @@ class PurrAudio {
       final progress = i / steps;
       final eased = progress * progress * (3 - 2 * progress);
       _volume = start + (target - start) * eased;
-      await _output.setVolume(_volume);
+      await _output.setVolume(_volume * _expression);
     }
   }
 

@@ -45,6 +45,7 @@ class _PettingScreenState extends State<PettingScreen> {
   late final PetPreferences _preferences;
   bool get _haptics => _preferences.haptics;
   bool get _sound => _preferences.sound;
+  bool _settingsOpen = false;
 
   @override
   void initState() {
@@ -65,12 +66,19 @@ class _PettingScreenState extends State<PettingScreen> {
     super.dispose();
   }
 
-  void _settings() => showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    builder: (_) => PetSettingsPanel(preferences: _preferences),
-  );
+  Future<void> _settings() async {
+    setState(() => _settingsOpen = true);
+    try {
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (_) => PetSettingsPanel(preferences: _preferences),
+      );
+    } finally {
+      if (mounted) setState(() => _settingsOpen = false);
+    }
+  }
 
   Widget _toggle({
     required String keyName,
@@ -106,7 +114,7 @@ class _PettingScreenState extends State<PettingScreen> {
       fit: StackFit.expand,
       children: [
         Image.asset(
-          'assets/backgrounds/warm-home.png',
+          _preferences.setting.asset,
           fit: BoxFit.cover,
           excludeFromSemantics: true,
           errorBuilder: (_, _, _) => const ColoredBox(color: Color(0xFFF1E5D3)),
@@ -185,12 +193,16 @@ class _PettingScreenState extends State<PettingScreen> {
                     ),
                   ),
                   Expanded(
-                    child: CatScene(
-                      haptics: _haptics,
-                      sound: _sound,
-                      volume: _preferences.volume,
-                      hapticStrength: _preferences.strength,
-                      onContact: (_) {},
+                    child: TickerMode(
+                      enabled: !_settingsOpen,
+                      child: CatScene(
+                        companion: _preferences.cat,
+                        haptics: _haptics,
+                        sound: _sound,
+                        volume: _preferences.volume,
+                        hapticStrength: _preferences.strength,
+                        onContact: (_) {},
+                      ),
                     ),
                   ),
                 ],
